@@ -45,6 +45,11 @@ public class WebSwingClient implements ClientModInitializer {
 	/** Máximo de ticks en estado de inercia antes de volver al estado normal. */
 	private static final int CARRY_MAX_TICKS = 120;
 
+	/** Tirón inicial hacia el punto de anclaje al lanzar la telaraña (bloques por tick). */
+	private static final double ATTACH_PULL = 0.55;
+	/** Salto extra si lanzás la telaraña estando en el suelo. */
+	private static final double LAUNCH_FROM_GROUND = 0.45;
+
 	private enum Mode { NONE, SWING, CARRY }
 
 	private static KeyMapping swingKey;
@@ -54,6 +59,7 @@ public class WebSwingClient implements ClientModInitializer {
 	private BlockPos anchorBlock = BlockPos.ZERO;
 	private int ticksInMode = 0;
 	private int groundTicks = 0;
+	private boolean leftGround = false;
 	private int cooldown = 0;
 
 	@Override
@@ -111,6 +117,16 @@ public class WebSwingClient implements ClientModInitializer {
 		mode = Mode.SWING;
 		ticksInMode = 0;
 		groundTicks = 0;
+		leftGround = !player.onGround();
+
+		// Tirón inicial hacia el ancla (como el "zip" del juego). Desde el suelo, además, te despega.
+		Vec dir = physics.anchor().sub(bodyPosition(player)).normalized();
+		Vec3 cur = player.getDeltaMovement();
+		double up = player.onGround() ? LAUNCH_FROM_GROUND : 0.0;
+		player.setDeltaMovement(
+				cur.x + dir.x() * ATTACH_PULL,
+				cur.y + dir.y() * ATTACH_PULL + up,
+				cur.z + dir.z() * ATTACH_PULL);
 	}
 
 	/**
@@ -177,9 +193,16 @@ public class WebSwingClient implements ClientModInitializer {
 			return;
 		}
 
-		// Si tocás el suelo un rato, se suelta sola la telaraña.
+		// Si tocás el suelo un rato, se suelta sola la telaraña (pero recién después de haber despegado).
+		if (!player.onGround()) {
+			leftGround = true;
+		}
 		groundTicks = player.onGround() ? groundTicks + 1 : 0;
-		if (ticksInMode > 6 && groundTicks > 3) {
+		if (leftGround && ticksInMode > 6 && groundTicks > 3) {
+			endAll(player);
+			return;
+		}
+		if (!leftGround && ticksInMode > 15) {
 			endAll(player);
 			return;
 		}
