@@ -1,0 +1,280 @@
+package com.webswing.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.webswing.SwingStatePayload;
+import com.webswing.WebSwingMod;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Lado del cliente: lee la tecla, busca dónde engancharse y mueve al jugador.
+ *
+ * Estados:
+ *  NONE  - caminando normal.
+ *  SWING - colgado de la telaraña (mientras mantenés la tecla).
+ *  CARRY - después de soltar: conservás el impulso un rato (y podés volver a lanzar otra telaraña).
+ */
+public class WebSwingClient implements ClientModInitializer {
+
+	// ---- Ajustes ----
+	/** Alcance máximo de la telaraña, en bloques. */
+	private static final double MAX_RANGE = 45.0;
+	/** Distancia mínima al punto de anclaje. */
+	private static final double MIN_ANCHOR_DISTANCE = 5.0;
+	/** El punto de anclaje tiene que estar al menos esto por encima de tus ojos. */
+	private static final double MIN_ANCHOR_HEIGHT = 3.0;
+	/** Ángulos (en grados hacia arriba) que prueba para encontrar dónde engancharse, en orden de preferencia. */
+	private static final double[] ANCHOR_ANGLES = { 45, 55, 35, 65, 28, 75 };
+	/** Altura del cuerpo donde se ata la cuerda (desde los pies). */
+	private static final double BODY_OFFSET = 1.0;
+	/** Cuántos ticks dura la física de inercia después de soltar (20 ticks = 1 segundo). */
+	private static final int CARRY_PHYSICS_TICKS = 40;
+	/** Máximo de ticks en estado de inercia antes de volver al estado normal. */
+	private static final int CARRY_MAX_TICKS = 120;
+
+	private enum Mode { NONE, SWING, CARRY }
+
+	private static KeyMapping swingKey;
+
+	private final SwingPhysics physics = new SwingPhysics();
+	private Mode mode = Mode.NONE;
+	private BlockPos anchorBlock = BlockPos.ZERO;
+	private int ticksInMode = 0;
+	private int groundTicks = 0;
+	private int cooldown = 0;
+
+	@Override
+	public void onInitializeClient() {
+		KeyMapping.Category category = KeyMapping.Category.register(
+				Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "main"));
+
+		swingKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.webswing.swing",
+				InputConstants.Type.KEYSYM,
+				InputConstants.KEY_R,
+				category));
+
+		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
+	}
+
+	private void onTick(Minecraft client) {
+		LocalPlayer player = client.player;
+		if (player == null || client.level == null) {
+			mode = Mode.NONE;
+			return;
+		}
+
+		if (cooldown > 0) {
+			cooldown--;
+		}
+
+		boolean wantsSwing = client.screen == null && swingKey.isDown();
+		boolean blocked = player.isInWater() || player.isInLava() || player.isPassenger()
+				|| player.isFallFlying() || player.isSpectator();
+
+		switch (mode) {
+			case NONE -> {
+				if (wantsSwing && cooldown == 0 && !blocked) {
+					tryAttach(client, player);
+				}
+			}
+			case SWING -> tickSwing(client, player, wantsSwing, blocked);
+			case CARRY -> tickCarry(client, player, wantsSwing, blocked);
+		}
+	}
+
+	// ------------------------------------------------------------------
+	// Enganchar
+	// ------------------------------------------------------------------
+
+	private void tryAttach(Minecraft client, LocalPlayer player) {
+		BlockHitResult hit = findAnchor(client.level, player);
+		if (hit == null) {
+			cooldown = 8; // no había dónde engancharse; reintentar en un ratito
+			return;
+		}
+		physics.attach(toVec(hit.getLocation()), bodyPosition(player));
+		anchorBlock = hit.getBlockPos();
+		mode = Mode.SWING;
+		ticksInMode = 0;
+		groundTicks = 0;
+	}
+
+	/**
+	 * Busca un punto de anclaje: primero hacia donde mirás (si mirás hacia arriba),
+	 * y si no, probando varios ángulos hacia adelante y arriba.
+	 */
+	private BlockHitResult findAnchor(Level level, LocalPlayer player) {
+		Vec3 eye = player.getEyePosition();
+
+		// Si estás mirando hacia arriba, se respeta exactamente hacia donde apuntás.
+		if (player.getXRot() < -15.0f) {
+			BlockHitResult aimed = rayAnchor(level, player, eye, player.getLookAngle());
+			if (aimed != null) {
+				return aimed;
+			}
+		}
+
+		double yaw = Math.toRadians(player.getYRot());
+		double fwdX = -Math.sin(yaw);
+		double fwdZ = Math.cos(yaw);
+
+		for (double angleDeg : ANCHOR_ANGLES) {
+			double a = Math.toRadians(angleDeg);
+			Vec3 dir = new Vec3(fwdX * Math.cos(a), Math.sin(a), fwdZ * Math.cos(a));
+			BlockHitResult hit = rayAnchor(level, player, eye, dir);
+			if (hit != null) {
+				return hit;
+			}
+		}
+		return null;
+	}
+
+	private BlockHitResult rayAnchor(Level level, LocalPlayer player, Vec3 eye, Vec3 dir) {
+		Vec3 end = eye.add(dir.scale(MAX_RANGE));
+		BlockHitResult hit = level.clip(new ClipContext(
+				eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		if (hit.getType() != HitResult.Type.BLOCK) {
+			return null;
+		}
+		Vec3 p = hit.getLocation();
+		if (p.distanceTo(eye) < MIN_ANCHOR_DISTANCE) {
+			return null;
+		}
+		if (p.y < eye.y + MIN_ANCHOR_HEIGHT) {
+			return null;
+		}
+		return hit;
+	}
+
+	// ------------------------------------------------------------------
+	// Columpiarse
+	// ------------------------------------------------------------------
+
+	private void tickSwing(Minecraft client, LocalPlayer player, boolean wantsSwing, boolean blocked) {
+		ticksInMode++;
+
+		boolean anchorGone = client.level.getBlockState(anchorBlock).isAir();
+		if (blocked || anchorGone) {
+			endAll(player);
+			return;
+		}
+		if (!wantsSwing) {
+			release(player);
+			return;
+		}
+
+		// Si tocás el suelo un rato, se suelta sola la telaraña.
+		groundTicks = player.onGround() ? groundTicks + 1 : 0;
+		if (ticksInMode > 6 && groundTicks > 3) {
+			endAll(player);
+			return;
+		}
+
+		Vec velocity = toVec(player.getDeltaMovement());
+		Vec trueVelocity = player.onGround() ? velocity : SwingPhysics.undoVanillaAirPhysics(velocity);
+		Vec out = physics.swingStep(bodyPosition(player), trueVelocity);
+
+		player.setDeltaMovement(out.x(), out.y(), out.z());
+		player.resetFallDistance();
+		ClientPlayNetworking.send(new SwingStatePayload(true));
+
+		spawnRope(client.level, bodyPosition(player));
+	}
+
+	private void release(LocalPlayer player) {
+		Vec velocity = toVec(player.getDeltaMovement());
+		Vec trueVelocity = player.onGround() ? velocity : SwingPhysics.undoVanillaAirPhysics(velocity);
+
+		// Un toque muy corto no da impulso extra.
+		Vec out = ticksInMode > 4 ? SwingPhysics.releaseLaunch(trueVelocity) : trueVelocity;
+		player.setDeltaMovement(out.x(), out.y(), out.z());
+
+		mode = Mode.CARRY;
+		ticksInMode = 0;
+		cooldown = 4;
+	}
+
+	// ------------------------------------------------------------------
+	// Inercia después de soltar
+	// ------------------------------------------------------------------
+
+	private void tickCarry(Minecraft client, LocalPlayer player, boolean wantsSwing, boolean blocked) {
+		ticksInMode++;
+
+		if (player.onGround() || blocked || ticksInMode > CARRY_MAX_TICKS) {
+			endAll(player);
+			return;
+		}
+
+		// Se puede encadenar: apretar de nuevo la tecla lanza otra telaraña.
+		if (wantsSwing && cooldown == 0) {
+			tryAttach(client, player);
+			if (mode == Mode.SWING) {
+				return;
+			}
+		}
+
+		if (ticksInMode <= CARRY_PHYSICS_TICKS) {
+			Vec trueVelocity = SwingPhysics.undoVanillaAirPhysics(toVec(player.getDeltaMovement()));
+			Vec out = SwingPhysics.carryStep(trueVelocity);
+			player.setDeltaMovement(out.x(), out.y(), out.z());
+		}
+
+		// Sin daño por caída hasta que aterrices.
+		player.resetFallDistance();
+		ClientPlayNetworking.send(new SwingStatePayload(true));
+	}
+
+	private void endAll(LocalPlayer player) {
+		mode = Mode.NONE;
+		ticksInMode = 0;
+		groundTicks = 0;
+		cooldown = 4;
+	}
+
+	// ------------------------------------------------------------------
+	// Utilidades
+	// ------------------------------------------------------------------
+
+	private static Vec bodyPosition(LocalPlayer player) {
+		Vec3 p = player.position();
+		return new Vec(p.x, p.y + BODY_OFFSET, p.z);
+	}
+
+	private static Vec toVec(Vec3 v) {
+		return new Vec(v.x, v.y, v.z);
+	}
+
+	/** Dibuja la telaraña como una línea de partículas desde el ancla hasta el jugador. */
+	private void spawnRope(Level level, Vec body) {
+		Vec anchor = physics.anchor();
+		Vec delta = body.sub(anchor);
+		double length = delta.length();
+		if (length < 0.5) {
+			return;
+		}
+		int count = (int) Math.min(50, Math.ceil(length / 0.8));
+		for (int i = 0; i <= count; i++) {
+			double t = (double) i / count;
+			level.addParticle(ParticleTypes.CLOUD,
+					anchor.x() + delta.x() * t,
+					anchor.y() + delta.y() * t,
+					anchor.z() + delta.z() * t,
+					0, 0, 0);
+		}
+	}
+}

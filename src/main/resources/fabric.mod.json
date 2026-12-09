@@ -1,0 +1,24 @@
+{
+	"schemaVersion": 1,
+	"id": "webswing",
+	"version": "${version}",
+	"name": "Web Swing",
+	"description": "Columpiate por el mundo con una telaraña: mantené la tecla R en el aire y soltá para lanzarte.",
+	"authors": [],
+	"license": "All-Rights-Reserved",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.webswing.WebSwingMod"
+		],
+		"client": [
+			"com.webswing.client.WebSwingClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.0",
+		"minecraft": "~26.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
