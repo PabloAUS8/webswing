@@ -57,6 +57,21 @@ public class WebSwingClient implements ClientModInitializer {
 	/** Empuje lateral por tick con A y D (bloques por tick). */
 	private static final double STEER_ACCEL = 0.018;
 
+	/** Ventana (en ticks) para que dos toques de espacio cuenten como doble toque. 20 ticks = 1 segundo. */
+	private static final int DOUBLE_TAP_TICKS = 8;
+	/** Espera entre impulsos en el aire. */
+	private static final int BOOST_COOLDOWN_TICKS = 25;
+	/** Impulso hacia adelante del doble espacio en el aire (bloques por tick). */
+	private static final double AIR_BOOST_FORWARD = 0.55;
+	/** Impulso hacia arriba que acompaña al del aire. */
+	private static final double AIR_BOOST_UP = 0.12;
+	/** Salto con espacio al tocar el suelo mientras te columpiás. */
+	private static final double GROUND_PUSH_UP = 0.65;
+	/** Salto con doble espacio al tocar el suelo (más fuerte). */
+	private static final double GROUND_PUSH_UP_DOUBLE = 0.95;
+	/** Tirón hacia el ancla que acompaña al salto desde el suelo. */
+	private static final double GROUND_PUSH_PULL = 0.25;
+
 	private enum Mode { NONE, SWING, CARRY }
 
 	private static KeyMapping swingKey;
@@ -68,6 +83,12 @@ public class WebSwingClient implements ClientModInitializer {
 	private int groundTicks = 0;
 	private boolean leftGround = false;
 	private int cooldown = 0;
+
+	// Detección de toques de espacio
+	private boolean jumpWasDown = false;
+	private int tickCounter = 0;
+	private int lastJumpPressTick = -1000;
+	private int boostCooldown = 0;
 
 	@Override
 	public void onInitializeClient() {
@@ -90,9 +111,18 @@ public class WebSwingClient implements ClientModInitializer {
 			return;
 		}
 
+		tickCounter++;
 		if (cooldown > 0) {
 			cooldown--;
 		}
+		if (boostCooldown > 0) {
+			boostCooldown--;
+		}
+
+		// Detectar el momento exacto en que se aprieta espacio (no mientras se mantiene).
+		boolean jumpDown = client.screen == null && client.options.keyJump.isDown();
+		boolean jumpPressed = jumpDown && !jumpWasDown;
+		jumpWasDown = jumpDown;
 
 		boolean wantsSwing = client.screen == null && swingKey.isDown();
 		boolean blocked = player.isInWater() || player.isInLava() || player.isPassenger()
@@ -104,7 +134,7 @@ public class WebSwingClient implements ClientModInitializer {
 					tryAttach(client, player);
 				}
 			}
-			case SWING -> tickSwing(client, player, wantsSwing, blocked);
+			case SWING -> tickSwing(client, player, wantsSwing, blocked, jumpPressed);
 			case CARRY -> tickCarry(client, player, wantsSwing, blocked);
 		}
 	}
@@ -187,7 +217,8 @@ public class WebSwingClient implements ClientModInitializer {
 	// Columpiarse
 	// ------------------------------------------------------------------
 
-	private void tickSwing(Minecraft client, LocalPlayer player, boolean wantsSwing, boolean blocked) {
+	private void tickSwing(Minecraft client, LocalPlayer player, boolean wantsSwing, boolean blocked,
+			boolean jumpPressed) {
 		ticksInMode++;
 
 		boolean anchorGone = client.level.getBlockState(anchorBlock).isAir();
@@ -212,6 +243,10 @@ public class WebSwingClient implements ClientModInitializer {
 		if (!leftGround && ticksInMode > 15) {
 			endAll(player);
 			return;
+		}
+
+		if (jumpPressed) {
+			handleJump(player);
 		}
 
 		Vec velocity = toVec(player.getDeltaMovement());
@@ -289,6 +324,52 @@ public class WebSwingClient implements ClientModInitializer {
 	// ------------------------------------------------------------------
 	// Utilidades
 	// ------------------------------------------------------------------
+
+	/**
+	 * Espacio mientras te columpiás.
+	 *  - En el suelo: te impulsa hacia arriba (doble toque = más fuerte).
+	 *  - En el aire: un doble toque da un impulso hacia donde ya te movés.
+	 */
+	private void handleJump(LocalPlayer player) {
+		boolean doubleTap = (tickCounter - lastJumpPressTick) <= DOUBLE_TAP_TICKS;
+		lastJumpPressTick = tickCounter;
+
+		Vec3 v = player.getDeltaMovement();
+
+		if (player.onGround()) {
+			Vec toAnchor = physics.anchor().sub(bodyPosition(player)).normalized();
+			double up = doubleTap ? GROUND_PUSH_UP_DOUBLE : GROUND_PUSH_UP;
+			player.setDeltaMovement(
+					v.x + toAnchor.x() * GROUND_PUSH_PULL,
+					up,
+					v.z + toAnchor.z() * GROUND_PUSH_PULL);
+			groundTicks = 0;
+			// Evita que la mecánica de "tocaste el suelo, se suelta sola" corte justo este salto.
+			ticksInMode = Math.min(ticksInMode, 3);
+			lastJumpPressTick = -1000; // el doble toque ya se usó
+			return;
+		}
+
+		if (doubleTap && boostCooldown == 0) {
+			double h = Math.sqrt(v.x * v.x + v.z * v.z);
+			double dx;
+			double dz;
+			if (h > 0.05) {
+				dx = v.x / h;
+				dz = v.z / h;
+			} else {
+				double yaw = Math.toRadians(player.getYRot());
+				dx = -Math.sin(yaw);
+				dz = Math.cos(yaw);
+			}
+			player.setDeltaMovement(
+					v.x + dx * AIR_BOOST_FORWARD,
+					v.y + AIR_BOOST_UP,
+					v.z + dz * AIR_BOOST_FORWARD);
+			boostCooldown = BOOST_COOLDOWN_TICKS;
+			lastJumpPressTick = -1000;
+		}
+	}
 
 	/** Empuja de costado con A y D, relativo a hacia dónde mirás. */
 	private static Vec steer(Minecraft client, LocalPlayer player, Vec v) {
