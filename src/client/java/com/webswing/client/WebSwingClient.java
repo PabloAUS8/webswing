@@ -86,6 +86,8 @@ public class WebSwingClient implements ClientModInitializer {
 	private int launchTicks = 0;
 	/** true mientras ocultamos la mano vacía de Minecraft (la ponemos invisible solo en el cliente). */
 	private boolean handHidden = false;
+	/** Fase del balanceo para la animación: true = subiendo (histéresis para no parpadear). */
+	private boolean risingPhase = false;
 	private boolean wasInvisible = false;
 	private static final int THROW_TICKS = 8;
 	private static final int LAUNCH_ANIM_TICKS = 9;
@@ -161,11 +163,18 @@ public class WebSwingClient implements ClientModInitializer {
 			launchTicks--;
 		}
 		updateHandHidden(player);
+		double vy = player.getDeltaMovement().y;
+		if (vy > 0.06) {
+			risingPhase = true;
+		} else if (vy < -0.06) {
+			risingPhase = false;
+		}
 		SwingAnimator.set(player, switch (mode) {
 			case SWING -> ticksInMode < THROW_TICKS
 					? (webOnRight ? SwingAnimator.Pose.THROW_RIGHT : SwingAnimator.Pose.THROW_LEFT)
-					: SwingAnimator.Pose.HANG;
-			case CARRY -> launchTicks > 0 ? SwingAnimator.Pose.LAUNCH : SwingAnimator.Pose.CARRY;
+					: (risingPhase ? SwingAnimator.Pose.HANG_RISE : SwingAnimator.Pose.HANG_DIVE);
+			case CARRY -> launchTicks > 0 ? SwingAnimator.Pose.LAUNCH
+					: (vy > 0.1 ? SwingAnimator.Pose.CARRY_RISE : SwingAnimator.Pose.CARRY);
 			default -> SwingAnimator.Pose.NONE;
 		});
 	}
