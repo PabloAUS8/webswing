@@ -1,0 +1,57 @@
+package com.webswing.client;
+
+import com.webswing.WebSwingMod;
+import com.zigythebird.playeranim.animation.PlayerAnimationController;
+import com.zigythebird.playeranim.api.PlayerAnimationAccess;
+import com.zigythebird.playeranim.api.PlayerAnimationFactory;
+import com.zigythebird.playeranimcore.enums.PlayState;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.Identifier;
+
+/**
+ * Pone las poses del jugador (colgado, en vuelo) usando Player Animation Library.
+ * Todo lo de la librería está aislado en este archivo.
+ */
+public final class SwingAnimator {
+	private static final Identifier LAYER =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_layer");
+	private static final Identifier HANG =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_hang");
+	private static final Identifier CARRY =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_carry");
+
+	public enum Pose { NONE, HANG, CARRY }
+
+	private static Pose current = Pose.NONE;
+
+	private SwingAnimator() {
+	}
+
+	public static void register() {
+		PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(LAYER, 1500,
+				player -> new PlayerAnimationController(player,
+						(controller, state, animSetter) -> PlayState.STOP));
+	}
+
+	public static void reset() {
+		current = Pose.NONE;
+	}
+
+	/** Cambia la pose solo cuando cambia (no se llama cada tick a la librería). */
+	public static void set(LocalPlayer player, Pose pose) {
+		if (pose == current) {
+			return;
+		}
+		current = pose;
+		PlayerAnimationController controller =
+				(PlayerAnimationController) PlayerAnimationAccess.getPlayerAnimationLayer(player, LAYER);
+		if (controller == null) {
+			return;
+		}
+		switch (pose) {
+			case HANG -> controller.triggerAnimation(HANG);
+			case CARRY -> controller.triggerAnimation(CARRY);
+			case NONE -> controller.stopTriggeredAnimation();
+		}
+	}
+}

@@ -103,6 +103,7 @@ public class WebSwingClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 		WebRopeRenderer.register();
+		SwingAnimator.register();
 	}
 
 	private void onTick(Minecraft client) {
@@ -110,6 +111,7 @@ public class WebSwingClient implements ClientModInitializer {
 		if (player == null || client.level == null) {
 			mode = Mode.NONE;
 			WebRopeRenderer.hide();
+			SwingAnimator.reset();
 			return;
 		}
 
@@ -144,6 +146,12 @@ public class WebSwingClient implements ClientModInitializer {
 		if (mode != Mode.SWING) {
 			WebRopeRenderer.hide();
 		}
+
+		SwingAnimator.set(player, switch (mode) {
+			case SWING -> SwingAnimator.Pose.HANG;
+			case CARRY -> SwingAnimator.Pose.CARRY;
+			default -> SwingAnimator.Pose.NONE;
+		});
 	}
 
 	// ------------------------------------------------------------------
