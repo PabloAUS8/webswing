@@ -20,6 +20,13 @@ public record Vec(double x, double y, double z) {
 		return new Vec(x * s, y * s, z * s);
 	}
 
+	public Vec cross(Vec o) {
+		return new Vec(
+				y * o.z - z * o.y,
+				z * o.x - x * o.z,
+				x * o.y - y * o.x);
+	}
+
 	public double dot(Vec o) {
 		return x * o.x + y * o.y + z * o.z;
 	}

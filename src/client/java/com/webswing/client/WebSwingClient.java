@@ -102,12 +102,14 @@ public class WebSwingClient implements ClientModInitializer {
 				category));
 
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
+		WebRopeRenderer.register();
 	}
 
 	private void onTick(Minecraft client) {
 		LocalPlayer player = client.player;
 		if (player == null || client.level == null) {
 			mode = Mode.NONE;
+			WebRopeRenderer.hide();
 			return;
 		}
 
@@ -136,6 +138,11 @@ public class WebSwingClient implements ClientModInitializer {
 			}
 			case SWING -> tickSwing(client, player, wantsSwing, blocked, jumpPressed);
 			case CARRY -> tickCarry(client, player, wantsSwing, blocked);
+		}
+
+		// La telaraña solo se dibuja mientras estás colgado.
+		if (mode != Mode.SWING) {
+			WebRopeRenderer.hide();
 		}
 	}
 
@@ -267,7 +274,7 @@ public class WebSwingClient implements ClientModInitializer {
 		player.resetFallDistance();
 		ClientPlayNetworking.send(new SwingStatePayload(true));
 
-		spawnRope(client.level, bodyPosition(player));
+		WebRopeRenderer.show(physics.anchor());
 	}
 
 	private void release(LocalPlayer player) {
