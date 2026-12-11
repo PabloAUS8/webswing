@@ -15,12 +15,27 @@ loom {
 	}
 }
 
+repositories {
+	mavenCentral()
+	maven {
+		name = "RedlanceMinecraft"
+		url = "https://repo.redlance.org/public"
+	}
+}
+
 dependencies {
 	// Las versiones se cambian en gradle.properties
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Player Animation Library (se instala aparte en el juego, NO va dentro de nuestro jar)
+	implementation("com.zigythebird.playeranim:PlayerAnimationLib:${project.pal_version}") {
+		capabilities {
+			requireCapability("com.zigythebird.playeranim:PlayerAnimationLib-26.1-fabric")
+		}
+	}
 }
 
 processResources {
