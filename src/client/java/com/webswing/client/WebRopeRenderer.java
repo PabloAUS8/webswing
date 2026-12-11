@@ -89,6 +89,13 @@ public final class WebRopeRenderer {
 				py + height,
 				pz + rightZ * lateral * side + fwdZ * forward);
 
+		boolean firstPerson = FirstPersonArms.isFirstPerson();
+		FirstPersonArms.View view = null;
+		if (firstPerson) {
+			view = FirstPersonArms.view(player, partial);
+			hand = FirstPersonArms.handTip(view, rightHand, target);
+		}
+
 		Vec3 cam = context.levelState().cameraRenderState.pos;
 		Vec camPos = new Vec(cam.x, cam.y, cam.z);
 
@@ -116,11 +123,23 @@ public final class WebRopeRenderer {
 			}
 		}
 
-		poseStack.popPose();
-
 		if (bufferSource instanceof MultiBufferSource.BufferSource batch) {
 			batch.endBatch(type);
 		}
+
+		if (firstPerson) {
+			RenderType skinType = RenderTypes.entityTranslucent(FirstPersonArms.skin(player));
+			VertexConsumer arms = bufferSource.getBuffer(skinType);
+			FirstPersonArms.drawArm(arms, pose, view, rightHand, target);
+			if (gripped) {
+				FirstPersonArms.drawArm(arms, pose, view, !rightHand, target);
+			}
+			if (bufferSource instanceof MultiBufferSource.BufferSource batch2) {
+				batch2.endBatch(skinType);
+			}
+		}
+
+		poseStack.popPose();
 	}
 
 	private static void drawSegment(VertexConsumer consumer, PoseStack.Pose pose, Vec p0, Vec p1, Vec dir,
