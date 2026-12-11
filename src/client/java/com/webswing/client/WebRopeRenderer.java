@@ -93,7 +93,12 @@ public final class WebRopeRenderer {
 		FirstPersonArms.View view = null;
 		if (firstPerson) {
 			view = FirstPersonArms.view(player, partial);
-			hand = FirstPersonArms.handTip(view, rightHand, target);
+			if (gripped) {
+				// Las dos manos se juntan y agarran la telaraña en el mismo punto.
+				hand = FirstPersonArms.gripPoint(view, rightHand, target);
+			} else {
+				hand = FirstPersonArms.handTip(view, rightHand, target);
+			}
 		}
 
 		Vec3 cam = context.levelState().cameraRenderState.pos;
@@ -130,9 +135,13 @@ public final class WebRopeRenderer {
 		if (firstPerson) {
 			RenderType skinType = RenderTypes.entityTranslucent(FirstPersonArms.skin(player));
 			VertexConsumer arms = bufferSource.getBuffer(skinType);
-			FirstPersonArms.drawArm(arms, pose, view, rightHand, target);
 			if (gripped) {
-				FirstPersonArms.drawArm(arms, pose, view, !rightHand, target);
+				FirstPersonArms.drawArm(arms, pose, view, rightHand, hand,
+						FirstPersonArms.reachTo(view, rightHand, hand));
+				FirstPersonArms.drawArm(arms, pose, view, !rightHand, hand,
+						FirstPersonArms.reachTo(view, !rightHand, hand));
+			} else {
+				FirstPersonArms.drawArm(arms, pose, view, rightHand, target, FirstPersonArms.ARM_LENGTH);
 			}
 			if (bufferSource instanceof MultiBufferSource.BufferSource batch2) {
 				batch2.endBatch(skinType);

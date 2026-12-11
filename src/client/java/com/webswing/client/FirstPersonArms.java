@@ -52,10 +52,28 @@ public final class FirstPersonArms {
 				.add(v.forward().scale(SHOULDER_FORWARD));
 	}
 
-	/** Punta de la mano apuntando hacia el objetivo. */
+	/** Punta de la mano apuntando hacia el objetivo, con el largo normal del brazo. */
 	public static Vec handTip(View v, boolean rightArm, Vec target) {
 		Vec s = shoulder(v, rightArm);
 		return s.add(target.sub(s).normalized().scale(ARM_LENGTH));
+	}
+
+	/**
+	 * Punto donde se juntan las dos manos al agarrar la telaraña: delante tuyo, un poco hacia
+	 * el lado de la mano que la lanzó y hacia donde está el anclaje.
+	 */
+	public static Vec gripPoint(View v, boolean webRight, Vec anchor) {
+		Vec toAnchor = anchor.sub(v.eye()).normalized();
+		double side = webRight ? 1.0 : -1.0;
+		return v.eye()
+				.add(toAnchor.scale(0.75))
+				.add(v.right().scale(0.12 * side))
+				.add(v.up().scale(-0.25));
+	}
+
+	/** Largo con el que el brazo llega justo hasta el punto (con un tope razonable). */
+	public static double reachTo(View v, boolean rightArm, Vec point) {
+		return Math.min(0.85, point.sub(shoulder(v, rightArm)).length());
 	}
 
 	public static Identifier skin(LocalPlayer player) {
@@ -70,7 +88,8 @@ public final class FirstPersonArms {
 	 * Dibuja un brazo: caja de 4x12x4 píxeles de skin desde el hombro hacia el objetivo.
 	 * Las coordenadas ya deben estar relativas a la cámara (el que llama hace la traducción).
 	 */
-	public static void drawArm(VertexConsumer consumer, PoseStack.Pose pose, View v, boolean rightArm, Vec target) {
+	public static void drawArm(VertexConsumer consumer, PoseStack.Pose pose, View v, boolean rightArm, Vec target,
+			double length) {
 		Vec s = shoulder(v, rightArm);
 		Vec dir = target.sub(s).normalized();
 		Vec u = dir.cross(v.forward());
@@ -79,7 +98,7 @@ public final class FirstPersonArms {
 		}
 		u = u.normalized().scale(ARM_HALF_WIDTH);
 		Vec w = dir.cross(u).normalized().scale(ARM_HALF_WIDTH);
-		Vec end = s.add(dir.scale(ARM_LENGTH));
+		Vec end = s.add(dir.scale(length));
 
 		// Cuatro esquinas del hombro y de la mano.
 		Vec s0 = s.sub(u).sub(w);
