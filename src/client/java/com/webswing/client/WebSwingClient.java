@@ -80,6 +80,12 @@ public class WebSwingClient implements ClientModInitializer {
 	private Mode mode = Mode.NONE;
 	private BlockPos anchorBlock = BlockPos.ZERO;
 	private int ticksInMode = 0;
+	/** true si la telaraña se lanzó con la mano derecha. */
+	private boolean webOnRight = true;
+	/** ticks restantes de la animación de impulso al soltar. */
+	private int launchTicks = 0;
+	private static final int THROW_TICKS = 8;
+	private static final int LAUNCH_ANIM_TICKS = 9;
 	private int groundTicks = 0;
 	private boolean leftGround = false;
 	private int cooldown = 0;
@@ -147,9 +153,14 @@ public class WebSwingClient implements ClientModInitializer {
 			WebRopeRenderer.hide();
 		}
 
+		if (launchTicks > 0) {
+			launchTicks--;
+		}
 		SwingAnimator.set(player, switch (mode) {
-			case SWING -> SwingAnimator.Pose.HANG;
-			case CARRY -> SwingAnimator.Pose.CARRY;
+			case SWING -> ticksInMode < THROW_TICKS
+					? (webOnRight ? SwingAnimator.Pose.THROW_RIGHT : SwingAnimator.Pose.THROW_LEFT)
+					: SwingAnimator.Pose.HANG;
+			case CARRY -> launchTicks > 0 ? SwingAnimator.Pose.LAUNCH : SwingAnimator.Pose.CARRY;
 			default -> SwingAnimator.Pose.NONE;
 		});
 	}
@@ -166,6 +177,8 @@ public class WebSwingClient implements ClientModInitializer {
 		}
 		physics.attach(toVec(hit.getLocation()), bodyPosition(player));
 		anchorBlock = hit.getBlockPos();
+		webOnRight = isAnchorOnRight(player, physics.anchor());
+		launchTicks = 0;
 		mode = Mode.SWING;
 		ticksInMode = 0;
 		groundTicks = 0;
@@ -282,7 +295,7 @@ public class WebSwingClient implements ClientModInitializer {
 		player.resetFallDistance();
 		ClientPlayNetworking.send(new SwingStatePayload(true));
 
-		WebRopeRenderer.show(physics.anchor());
+		WebRopeRenderer.show(physics.anchor(), webOnRight, ticksInMode >= THROW_TICKS);
 	}
 
 	private void release(LocalPlayer player) {
@@ -290,12 +303,14 @@ public class WebSwingClient implements ClientModInitializer {
 		Vec trueVelocity = player.onGround() ? velocity : SwingPhysics.undoVanillaAirPhysics(velocity);
 
 		// Un toque muy corto no da impulso extra.
+		int ticksInModeBeforeRelease = ticksInMode;
 		Vec out = ticksInMode > 4 ? SwingPhysics.releaseLaunch(trueVelocity) : trueVelocity;
 		player.setDeltaMovement(out.x(), out.y(), out.z());
 
 		mode = Mode.CARRY;
 		ticksInMode = 0;
 		cooldown = 4;
+		launchTicks = ticksInModeBeforeRelease > 4 ? LAUNCH_ANIM_TICKS : 0;
 	}
 
 	// ------------------------------------------------------------------
@@ -403,6 +418,15 @@ public class WebSwingClient implements ClientModInitializer {
 		double rx = -Math.cos(yaw);
 		double rz = -Math.sin(yaw);
 		return new Vec(v.x() + rx * side * STEER_ACCEL, v.y(), v.z() + rz * side * STEER_ACCEL);
+	}
+
+	/** Dónde está el punto de anclaje respecto a donde mirás: derecha (true) o izquierda. */
+	private static boolean isAnchorOnRight(LocalPlayer player, Vec anchor) {
+		double yaw = Math.toRadians(player.getYRot());
+		double rightX = -Math.cos(yaw);
+		double rightZ = -Math.sin(yaw);
+		Vec toAnchor = anchor.sub(toVec(player.position()));
+		return toAnchor.x() * rightX + toAnchor.z() * rightZ >= 0;
 	}
 
 	private static Vec bodyPosition(LocalPlayer player) {

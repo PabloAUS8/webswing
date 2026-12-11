@@ -17,10 +17,16 @@ public final class SwingAnimator {
 			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_layer");
 	private static final Identifier HANG =
 			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_hang");
+	private static final Identifier THROW_RIGHT =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_throw_right");
+	private static final Identifier THROW_LEFT =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_throw_left");
+	private static final Identifier LAUNCH =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_launch");
 	private static final Identifier CARRY =
 			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_carry");
 
-	public enum Pose { NONE, HANG, CARRY }
+	public enum Pose { NONE, THROW_RIGHT, THROW_LEFT, HANG, LAUNCH, CARRY }
 
 	private static Pose current = Pose.NONE;
 
@@ -49,6 +55,9 @@ public final class SwingAnimator {
 			return;
 		}
 		switch (pose) {
+			case THROW_RIGHT -> controller.triggerAnimation(THROW_RIGHT);
+			case THROW_LEFT -> controller.triggerAnimation(THROW_LEFT);
+			case LAUNCH -> controller.triggerAnimation(LAUNCH);
 			case HANG -> controller.triggerAnimation(HANG);
 			case CARRY -> controller.triggerAnimation(CARRY);
 			case NONE -> controller.stopTriggeredAnimation();

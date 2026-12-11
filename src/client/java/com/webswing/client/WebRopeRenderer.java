@@ -37,6 +37,10 @@ public final class WebRopeRenderer {
 
 	/** Punto de anclaje actual. null = no se dibuja nada. */
 	private static volatile Vec anchor = null;
+	/** true = sale de la mano derecha. */
+	private static volatile boolean rightHand = true;
+	/** true = ya te agarraste con las dos manos (manos arriba). */
+	private static volatile boolean gripped = false;
 
 	private WebRopeRenderer() {
 	}
@@ -45,8 +49,10 @@ public final class WebRopeRenderer {
 		LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(WebRopeRenderer::render);
 	}
 
-	public static void show(Vec anchorPoint) {
+	public static void show(Vec anchorPoint, boolean right, boolean twoHands) {
 		anchor = anchorPoint;
+		rightHand = right;
+		gripped = twoHands;
 	}
 
 	public static void hide() {
@@ -73,10 +79,15 @@ public final class WebRopeRenderer {
 		double rightZ = -Math.sin(yaw);
 		double fwdX = -Math.sin(yaw);
 		double fwdZ = Math.cos(yaw);
+		// Mano que lanza la telaraña: lado según dónde enganchaste; arriba si ya te agarraste.
+		double side = rightHand ? 1.0 : -1.0;
+		double lateral = gripped ? 0.22 : 0.38;
+		double forward = gripped ? 0.12 : 0.35;
+		double height = gripped ? 1.95 : 1.35;
 		Vec hand = new Vec(
-				px + rightX * 0.3 + fwdX * 0.25,
-				py + 1.2,
-				pz + rightZ * 0.3 + fwdZ * 0.25);
+				px + rightX * lateral * side + fwdX * forward,
+				py + height,
+				pz + rightZ * lateral * side + fwdZ * forward);
 
 		Vec3 cam = context.levelState().cameraRenderState.pos;
 		Vec camPos = new Vec(cam.x, cam.y, cam.z);
