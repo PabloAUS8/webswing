@@ -18,12 +18,12 @@ import net.minecraft.world.phys.Vec3;
 public final class FirstPersonArms {
 
 	/** Hombro en el espacio de la cámara: derecha, abajo, adelante (en bloques). */
-	private static final double SHOULDER_RIGHT = 0.36;
-	private static final double SHOULDER_DOWN = 0.56;
-	private static final double SHOULDER_FORWARD = 0.24;
+	private static final double SHOULDER_RIGHT = 0.42;
+	private static final double SHOULDER_DOWN = 0.46;
+	private static final double SHOULDER_FORWARD = 0.55;
 	/** Largo del brazo (12 píxeles de skin = 0,75 bloques, a escala 0,8). */
-	public static final double ARM_LENGTH = 0.6;
-	private static final double ARM_HALF_WIDTH = 0.1;
+	public static final double ARM_LENGTH = 0.75;
+	private static final double ARM_HALF_WIDTH = 0.07;
 
 	private static final Identifier FALLBACK_SKIN =
 			Identifier.fromNamespaceAndPath("minecraft", "textures/entity/player/wide/steve.png");
@@ -66,14 +66,14 @@ public final class FirstPersonArms {
 		Vec toAnchor = anchor.sub(v.eye()).normalized();
 		double side = webRight ? 1.0 : -1.0;
 		return v.eye()
-				.add(toAnchor.scale(0.75))
+				.add(toAnchor.scale(1.15))
 				.add(v.right().scale(0.12 * side))
-				.add(v.up().scale(-0.25));
+				.add(v.up().scale(-0.18));
 	}
 
 	/** Largo con el que el brazo llega justo hasta el punto (con un tope razonable). */
 	public static double reachTo(View v, boolean rightArm, Vec point) {
-		return Math.min(0.85, point.sub(shoulder(v, rightArm)).length());
+		return Math.min(0.95, point.sub(shoulder(v, rightArm)).length());
 	}
 
 	public static Identifier skin(LocalPlayer player) {

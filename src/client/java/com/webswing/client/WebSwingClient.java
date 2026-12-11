@@ -84,6 +84,9 @@ public class WebSwingClient implements ClientModInitializer {
 	private boolean webOnRight = true;
 	/** ticks restantes de la animación de impulso al soltar. */
 	private int launchTicks = 0;
+	/** true mientras ocultamos la mano vacía de Minecraft (la ponemos invisible solo en el cliente). */
+	private boolean handHidden = false;
+	private boolean wasInvisible = false;
 	private static final int THROW_TICKS = 8;
 	private static final int LAUNCH_ANIM_TICKS = 9;
 	private int groundTicks = 0;
@@ -118,6 +121,7 @@ public class WebSwingClient implements ClientModInitializer {
 			mode = Mode.NONE;
 			WebRopeRenderer.hide();
 			SwingAnimator.reset();
+			handHidden = false;
 			return;
 		}
 
@@ -156,6 +160,7 @@ public class WebSwingClient implements ClientModInitializer {
 		if (launchTicks > 0) {
 			launchTicks--;
 		}
+		updateHandHidden(player);
 		SwingAnimator.set(player, switch (mode) {
 			case SWING -> ticksInMode < THROW_TICKS
 					? (webOnRight ? SwingAnimator.Pose.THROW_RIGHT : SwingAnimator.Pose.THROW_LEFT)
@@ -418,6 +423,22 @@ public class WebSwingClient implements ClientModInitializer {
 		double rx = -Math.cos(yaw);
 		double rz = -Math.sin(yaw);
 		return new Vec(v.x() + rx * side * STEER_ACCEL, v.y(), v.z() + rz * side * STEER_ACCEL);
+	}
+
+	/**
+	 * La mano vacía de Minecraft no se dibuja si el jugador es invisible. Lo hacemos solo en el cliente,
+	 * solo en primera persona y solo mientras te balanceás; al terminar se restaura el valor original.
+	 */
+	private void updateHandHidden(LocalPlayer player) {
+		boolean want = mode == Mode.SWING && FirstPersonArms.isFirstPerson();
+		if (want && !handHidden) {
+			wasInvisible = player.isInvisible();
+			player.setInvisible(true);
+			handHidden = true;
+		} else if (!want && handHidden) {
+			player.setInvisible(wasInvisible);
+			handHidden = false;
+		}
 	}
 
 	/** Dónde está el punto de anclaje respecto a donde mirás: derecha (true) o izquierda. */
