@@ -50,6 +50,13 @@ public class WebSwingClient implements ClientModInitializer {
 	/** Salto extra si lanzás la telaraña estando en el suelo. */
 	private static final double LAUNCH_FROM_GROUND = 0.45;
 
+	/** Cuánto se recoge la cuerda por tick al mantener W (bloques). */
+	private static final double REEL_IN = 0.25;
+	/** Cuánto se suelta la cuerda por tick al mantener S (bloques). */
+	private static final double REEL_OUT = 0.20;
+	/** Empuje lateral por tick con A y D (bloques por tick). */
+	private static final double STEER_ACCEL = 0.018;
+
 	private enum Mode { NONE, SWING, CARRY }
 
 	private static KeyMapping swingKey;
@@ -209,6 +216,16 @@ public class WebSwingClient implements ClientModInitializer {
 
 		Vec velocity = toVec(player.getDeltaMovement());
 		Vec trueVelocity = player.onGround() ? velocity : SwingPhysics.undoVanillaAirPhysics(velocity);
+
+		// Control: W recoge la cuerda (te acerca y acelera), S la suelta (bajás), A y D te desvían.
+		if (client.options.keyUp.isDown()) {
+			physics.reel(-REEL_IN);
+		}
+		if (client.options.keyDown.isDown()) {
+			physics.reel(REEL_OUT);
+		}
+		trueVelocity = steer(client, player, trueVelocity);
+
 		Vec out = physics.swingStep(bodyPosition(player), trueVelocity);
 
 		player.setDeltaMovement(out.x(), out.y(), out.z());
@@ -272,6 +289,25 @@ public class WebSwingClient implements ClientModInitializer {
 	// ------------------------------------------------------------------
 	// Utilidades
 	// ------------------------------------------------------------------
+
+	/** Empuja de costado con A y D, relativo a hacia dónde mirás. */
+	private static Vec steer(Minecraft client, LocalPlayer player, Vec v) {
+		double side = 0;
+		if (client.options.keyRight.isDown()) {
+			side += 1;
+		}
+		if (client.options.keyLeft.isDown()) {
+			side -= 1;
+		}
+		if (side == 0) {
+			return v;
+		}
+		double yaw = Math.toRadians(player.getYRot());
+		// Vector "derecha" del jugador en el plano horizontal.
+		double rx = -Math.cos(yaw);
+		double rz = -Math.sin(yaw);
+		return new Vec(v.x() + rx * side * STEER_ACCEL, v.y(), v.z() + rz * side * STEER_ACCEL);
+	}
 
 	private static Vec bodyPosition(LocalPlayer player) {
 		Vec3 p = player.position();
