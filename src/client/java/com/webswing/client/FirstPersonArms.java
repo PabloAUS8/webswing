@@ -62,18 +62,45 @@ public final class FirstPersonArms {
 	 * Punto donde se juntan las dos manos al agarrar la telaraña: delante tuyo, un poco hacia
 	 * el lado de la mano que la lanzó y hacia donde está el anclaje.
 	 */
+	/**
+	 * Dirección hacia el anclaje, limitada a un cono delante de la cámara (unos 35 grados), para que
+	 * los brazos no se abran ni se estiren cuando el anclaje queda muy a un costado o arriba.
+	 */
+	public static Vec clampedDirection(View v, Vec anchor) {
+		Vec d = anchor.sub(v.eye()).normalized();
+		double cos = d.dot(v.forward());
+		double limit = 0.82;
+		if (cos >= limit) {
+			return d;
+		}
+		Vec lateral = d.sub(v.forward().scale(cos));
+		if (lateral.length() < 1.0E-6) {
+			return v.forward();
+		}
+		double sin = Math.sqrt(1 - limit * limit);
+		return v.forward().scale(limit).add(lateral.normalized().scale(sin)).normalized();
+	}
+
+	/** Un punto lejano en la dirección (limitada) del anclaje, para apuntar el brazo de lanzamiento. */
+	public static Vec aimPoint(View v, Vec anchor) {
+		return v.eye().add(clampedDirection(v, anchor).scale(10.0));
+	}
+
+	/**
+	 * Punto donde se juntan las dos manos al agarrar la telaraña: delante tuyo, un poco hacia
+	 * el lado de la mano que la lanzó y en la dirección (limitada) del anclaje.
+	 */
 	public static Vec gripPoint(View v, boolean webRight, Vec anchor) {
-		Vec toAnchor = anchor.sub(v.eye()).normalized();
 		double side = webRight ? 1.0 : -1.0;
 		return v.eye()
-				.add(toAnchor.scale(1.15))
-				.add(v.right().scale(0.12 * side))
+				.add(clampedDirection(v, anchor).scale(1.0))
+				.add(v.right().scale(0.1 * side))
 				.add(v.up().scale(-0.18));
 	}
 
 	/** Largo con el que el brazo llega justo hasta el punto (con un tope razonable). */
 	public static double reachTo(View v, boolean rightArm, Vec point) {
-		return Math.min(0.95, point.sub(shoulder(v, rightArm)).length());
+		return Math.min(1.3, point.sub(shoulder(v, rightArm)).length());
 	}
 
 	public static Identifier skin(LocalPlayer player) {

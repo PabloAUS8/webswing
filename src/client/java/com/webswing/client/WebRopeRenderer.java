@@ -97,7 +97,7 @@ public final class WebRopeRenderer {
 			view = FirstPersonArms.view(player, partial);
 			hand = gripped
 					? FirstPersonArms.gripPoint(view, rightHand, target)
-					: FirstPersonArms.handTip(view, rightHand, target);
+					: FirstPersonArms.handTip(view, rightHand, FirstPersonArms.aimPoint(view, target));
 		}
 
 		Vec3 cam = context.levelState().cameraRenderState.pos;
@@ -132,7 +132,8 @@ public final class WebRopeRenderer {
 				FirstPersonArms.drawArm(arms, pose, view, !rightHand, hand,
 						FirstPersonArms.reachTo(view, !rightHand, hand));
 			} else {
-				FirstPersonArms.drawArm(arms, pose, view, rightHand, target, FirstPersonArms.ARM_LENGTH);
+				FirstPersonArms.drawArm(arms, pose, view, rightHand, FirstPersonArms.aimPoint(view, target),
+						FirstPersonArms.ARM_LENGTH);
 			}
 			flush(bufferSource, skinType);
 		}
