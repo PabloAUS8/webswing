@@ -53,6 +53,14 @@ public final class SwingPhysics {
 		return anchor;
 	}
 
+	/** Largo máximo de la cuerda al soltarla con la tecla de retroceso. */
+	public static final double MAX_ROPE = 60.0;
+
+	/** Acorta (valor negativo) o alarga (positivo) la cuerda. */
+	public void reel(double delta) {
+		ropeLength = Math.max(MIN_ROPE, Math.min(MAX_ROPE, ropeLength + delta));
+	}
+
 	public double ropeLength() {
 		return ropeLength;
 	}
