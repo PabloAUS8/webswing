@@ -147,12 +147,12 @@ public class WebSwingClient implements ClientModInitializer {
 		while (calibrateKey.consumeClick()) {
 			if (calibrationStep < CAL_NAMES.length) {
 				String result = SwingAnimator.playRaw(player, "cal_" + (calibrationStep + 1));
-				player.displayClientMessage(
-						net.minecraft.network.chat.Component.literal(CAL_NAMES[calibrationStep] + " -> " + result), false);
+				player.sendSystemMessage(
+						net.minecraft.network.chat.Component.literal(CAL_NAMES[calibrationStep] + " -> " + result));
 				calibrationStep++;
 			} else {
 				SwingAnimator.stopRaw(player);
-				player.displayClientMessage(net.minecraft.network.chat.Component.literal("calibracion terminada"), false);
+				player.sendSystemMessage(net.minecraft.network.chat.Component.literal("calibracion terminada"));
 				calibrationStep = 0;
 			}
 		}
