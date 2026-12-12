@@ -76,6 +76,11 @@ public class WebSwingClient implements ClientModInitializer {
 
 	private static KeyMapping swingKey;
 	private static KeyMapping calibrateKey;
+	private static KeyMapping trickKey;
+	/** Ticks que dura una acrobacia y cuál se está haciendo. */
+	private static final int TRICK_TICKS = 14;
+	private int trickTicks = 0;
+	private SwingAnimator.Pose trickPose = SwingAnimator.Pose.NONE;
 	private int calibrationStep = 0;
 	private static final String[] CAL_NAMES = {
 			"cal_1: brazo DERECHO, x = -90",
@@ -127,6 +132,12 @@ public class WebSwingClient implements ClientModInitializer {
 				InputConstants.KEY_R,
 				category));
 
+		trickKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.webswing.trick",
+				InputConstants.Type.KEYSYM,
+				InputConstants.KEY_V,
+				category));
+
 		calibrateKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.webswing.calibrate",
 				InputConstants.Type.KEYSYM,
@@ -158,6 +169,35 @@ public class WebSwingClient implements ClientModInitializer {
 				SwingAnimator.stopRaw(player);
 				player.sendSystemMessage(net.minecraft.network.chat.Component.literal("calibracion terminada"));
 				calibrationStep = 0;
+			}
+		}
+
+		// Acrobacias: en el aire después de soltar la telaraña. Las teclas de movimiento eligen cuál.
+		while (trickKey.consumeClick()) {
+			if (mode == Mode.CARRY && trickTicks == 0 && ticksInMode >= 2 && !player.onGround()) {
+				boolean fwd = client.options.keyUp.isDown();
+				boolean back = client.options.keyDown.isDown();
+				boolean left = client.options.keyLeft.isDown();
+				boolean right = client.options.keyRight.isDown();
+				if (left && !right) {
+					trickPose = SwingAnimator.Pose.TRICK_ROLL_LEFT;
+				} else if (right && !left) {
+					trickPose = SwingAnimator.Pose.TRICK_ROLL_RIGHT;
+				} else if (back && !fwd) {
+					trickPose = SwingAnimator.Pose.TRICK_BACK;
+				} else if (fwd) {
+					trickPose = SwingAnimator.Pose.TRICK_FRONT;
+				} else {
+					trickPose = SwingAnimator.Pose.TRICK_SPIN;
+				}
+				trickTicks = TRICK_TICKS;
+				launchTicks = 0;
+			}
+		}
+		if (trickTicks > 0) {
+			trickTicks--;
+			if (mode != Mode.CARRY) {
+				trickTicks = 0;
 			}
 		}
 
@@ -214,7 +254,8 @@ public class WebSwingClient implements ClientModInitializer {
 					? (webOnRight ? SwingAnimator.Pose.THROW_RIGHT : SwingAnimator.Pose.THROW_LEFT)
 					: (risingPhase ? SwingAnimator.Pose.HANG_RISE
 							: (fastPhase ? SwingAnimator.Pose.HANG_FAST : SwingAnimator.Pose.HANG_DIVE));
-			case CARRY -> launchTicks > 0 ? SwingAnimator.Pose.LAUNCH
+			case CARRY -> trickTicks > 0 ? trickPose
+					: launchTicks > 0 ? SwingAnimator.Pose.LAUNCH
 					: (vy > 0.1
 							? (ticksInMode <= 16 ? SwingAnimator.Pose.CARRY_TUCK : SwingAnimator.Pose.CARRY_RISE)
 							: (ticksInMode > 32 ? SwingAnimator.Pose.CARRY_SPREAD : SwingAnimator.Pose.CARRY));

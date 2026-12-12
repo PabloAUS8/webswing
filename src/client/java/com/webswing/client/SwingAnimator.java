@@ -40,7 +40,7 @@ public final class SwingAnimator {
 	private static final Identifier CARRY =
 			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_carry");
 
-	public enum Pose { NONE, THROW_RIGHT, THROW_LEFT, HANG, HANG_RISE, HANG_DIVE, HANG_FAST, LAUNCH, CARRY_RISE, CARRY_TUCK, CARRY_SPREAD, CARRY }
+	public enum Pose { NONE, THROW_RIGHT, THROW_LEFT, HANG, HANG_RISE, HANG_DIVE, HANG_FAST, LAUNCH, CARRY_RISE, CARRY_TUCK, CARRY_SPREAD, CARRY, TRICK_FRONT, TRICK_BACK, TRICK_ROLL_LEFT, TRICK_ROLL_RIGHT, TRICK_SPIN }
 
 	private static Pose current = Pose.NONE;
 
@@ -128,6 +128,11 @@ public final class SwingAnimator {
 			case CARRY_SPREAD -> "swing_carry_spread";
 			case CARRY_RISE -> "swing_carry_rise";
 			case CARRY -> "swing_carry";
+			case TRICK_FRONT -> "trick_front_flip";
+			case TRICK_BACK -> "trick_back_flip";
+			case TRICK_ROLL_LEFT -> "trick_roll_left";
+			case TRICK_ROLL_RIGHT -> "trick_roll_right";
+			case TRICK_SPIN -> "trick_spin";
 			case NONE -> null;
 		};
 		if (base == null) {
@@ -161,8 +166,9 @@ public final class SwingAnimator {
 		if (id == null) {
 			controller.stopTriggeredAnimation();
 		} else if (wasPlaying) {
+			int fade = pose.name().startsWith("TRICK") ? 3 : FADE_TICKS;
 			controller.replaceAnimationWithFade(
-					AbstractFadeModifier.standardFadeIn(FADE_TICKS, EasingType.EASE_IN_OUT_SINE), id);
+					AbstractFadeModifier.standardFadeIn(fade, EasingType.EASE_IN_OUT_SINE), id);
 		} else {
 			controller.triggerAnimation(id);
 		}
