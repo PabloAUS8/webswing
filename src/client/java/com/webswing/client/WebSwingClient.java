@@ -75,6 +75,17 @@ public class WebSwingClient implements ClientModInitializer {
 	private enum Mode { NONE, SWING, CARRY }
 
 	private static KeyMapping swingKey;
+	private static KeyMapping calibrateKey;
+	private int calibrationStep = 0;
+	private static final String[] CAL_NAMES = {
+			"cal_1: brazo DERECHO, x = -90",
+			"cal_2: brazo DERECHO, x = +90",
+			"cal_3: brazo DERECHO, z = +90",
+			"cal_4: brazo DERECHO, z = -90",
+			"cal_5: CUERPO (torso), x = +45",
+			"cal_6: pierna DERECHA, x = +60",
+			"cal_7: CABEZA, x = -45"
+	};
 
 	private final SwingPhysics physics = new SwingPhysics();
 	private Mode mode = Mode.NONE;
@@ -112,6 +123,12 @@ public class WebSwingClient implements ClientModInitializer {
 				InputConstants.KEY_R,
 				category));
 
+		calibrateKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.webswing.calibrate",
+				InputConstants.Type.KEYSYM,
+				InputConstants.KEY_K,
+				category));
+
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 		WebRopeRenderer.register();
 		SwingAnimator.register();
@@ -125,6 +142,19 @@ public class WebSwingClient implements ClientModInitializer {
 			SwingAnimator.reset();
 			handHidden = false;
 			return;
+		}
+
+		while (calibrateKey.consumeClick()) {
+			if (calibrationStep < CAL_NAMES.length) {
+				String result = SwingAnimator.playRaw(player, "cal_" + (calibrationStep + 1));
+				player.displayClientMessage(
+						net.minecraft.network.chat.Component.literal(CAL_NAMES[calibrationStep] + " -> " + result), false);
+				calibrationStep++;
+			} else {
+				SwingAnimator.stopRaw(player);
+				player.displayClientMessage(net.minecraft.network.chat.Component.literal("calibracion terminada"), false);
+				calibrationStep = 0;
+			}
 		}
 
 		tickCounter++;

@@ -81,4 +81,24 @@ public final class SwingAnimator {
 			case NONE -> controller.stopTriggeredAnimation();
 		}
 	}
+
+	/** Para pruebas: reproduce una animación por nombre. Devuelve el texto del resultado. */
+	public static String playRaw(LocalPlayer player, String name) {
+		current = Pose.NONE;
+		PlayerAnimationController controller =
+				(PlayerAnimationController) PlayerAnimationAccess.getPlayerAnimationLayer(player, LAYER);
+		if (controller == null) {
+			return "controlador = null (la capa no se registro)";
+		}
+		boolean ok = controller.triggerAnimation(Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, name));
+		return ok ? "ok" : "FALLO: no encuentra la animacion";
+	}
+
+	public static void stopRaw(LocalPlayer player) {
+		PlayerAnimationController controller =
+				(PlayerAnimationController) PlayerAnimationAccess.getPlayerAnimationLayer(player, LAYER);
+		if (controller != null) {
+			controller.stopTriggeredAnimation();
+		}
+	}
 }

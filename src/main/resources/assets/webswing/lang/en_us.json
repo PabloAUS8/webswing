@@ -1,4 +1,5 @@
 {
-	"key.category.webswing.main": "Web Swing",
-	"key.webswing.swing": "Web swing (hold)"
+ "key.category.webswing.main": "Web Swing",
+ "key.webswing.swing": "Web swing (hold)",
+ "key.webswing.calibrate": "Animation calibration (testing)"
 }
