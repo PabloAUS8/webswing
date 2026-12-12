@@ -99,8 +99,12 @@ public class WebSwingClient implements ClientModInitializer {
 	private boolean handHidden = false;
 	/** Fase del balanceo para la animación: true = subiendo (histéresis para no parpadear). */
 	private boolean risingPhase = false;
+	private boolean fastPhase = false;
 	private boolean wasInvisible = false;
 	private static final int THROW_TICKS = 8;
+	/** Velocidad lateral (bloques/tick) a partir de la cual se inclina el cuerpo, y a la que vuelve recto. */
+	private static final double BANK_ENTER = 0.14;
+	private static final double BANK_EXIT = 0.06;
 	private static final int LAUNCH_ANIM_TICKS = 9;
 	private int groundTicks = 0;
 	private boolean leftGround = false;
@@ -194,6 +198,12 @@ public class WebSwingClient implements ClientModInitializer {
 		}
 		updateHandHidden(player);
 		double vy = player.getDeltaMovement().y;
+		double speedH = player.getDeltaMovement().horizontalDistance();
+		if (speedH > 0.95) {
+			fastPhase = true;
+		} else if (speedH < 0.8) {
+			fastPhase = false;
+		}
 		if (vy > 0.06) {
 			risingPhase = true;
 		} else if (vy < -0.06) {
@@ -203,14 +213,13 @@ public class WebSwingClient implements ClientModInitializer {
 			case SWING -> ticksInMode < THROW_TICKS
 					? (webOnRight ? SwingAnimator.Pose.THROW_RIGHT : SwingAnimator.Pose.THROW_LEFT)
 					: (risingPhase ? SwingAnimator.Pose.HANG_RISE
-							: (player.getDeltaMovement().horizontalDistance() > 0.9
-									? SwingAnimator.Pose.HANG_FAST : SwingAnimator.Pose.HANG_DIVE));
+							: (fastPhase ? SwingAnimator.Pose.HANG_FAST : SwingAnimator.Pose.HANG_DIVE));
 			case CARRY -> launchTicks > 0 ? SwingAnimator.Pose.LAUNCH
 					: (vy > 0.1
 							? (ticksInMode <= 16 ? SwingAnimator.Pose.CARRY_TUCK : SwingAnimator.Pose.CARRY_RISE)
 							: (ticksInMode > 32 ? SwingAnimator.Pose.CARRY_SPREAD : SwingAnimator.Pose.CARRY));
 			default -> SwingAnimator.Pose.NONE;
-		});
+		}, bankFor(player));
 	}
 
 	// ------------------------------------------------------------------
@@ -248,6 +257,7 @@ public class WebSwingClient implements ClientModInitializer {
 	 */
 	private BlockHitResult findAnchor(Level level, LocalPlayer player) {
 		Vec3 eye = player.getEyePosition();
+		boolean thirdPerson = !FirstPersonArms.isFirstPerson();
 
 		// Si estás mirando hacia arriba, se respeta exactamente hacia donde apuntás.
 		if (player.getXRot() < -15.0f) {
@@ -257,16 +267,22 @@ public class WebSwingClient implements ClientModInitializer {
 			}
 		}
 
-		double yaw = Math.toRadians(player.getYRot());
-		double fwdX = -Math.sin(yaw);
-		double fwdZ = Math.cos(yaw);
-
-		for (double angleDeg : ANCHOR_ANGLES) {
-			double a = Math.toRadians(angleDeg);
-			Vec3 dir = new Vec3(fwdX * Math.cos(a), Math.sin(a), fwdZ * Math.cos(a));
-			BlockHitResult hit = rayAnchor(level, player, eye, dir);
-			if (hit != null) {
-				return hit;
+		// En primera persona solo se busca justo adelante; en tercera se prueba también hacia los
+		// costados (ayuda de apuntado), primero lo más cercano a hacia donde mirás.
+		double[] yawOffsets = thirdPerson
+				? new double[] { 0, 12, -12, 25, -25, 40, -40, 55, -55 }
+				: new double[] { 0 };
+		for (double offset : yawOffsets) {
+			double yaw = Math.toRadians(player.getYRot() + offset);
+			double fwdX = -Math.sin(yaw);
+			double fwdZ = Math.cos(yaw);
+			for (double angleDeg : ANCHOR_ANGLES) {
+				double a2 = Math.toRadians(angleDeg);
+				Vec3 dir = new Vec3(fwdX * Math.cos(a2), Math.sin(a2), fwdZ * Math.cos(a2));
+				BlockHitResult hit = rayAnchor(level, player, eye, dir);
+				if (hit != null) {
+					return hit;
+				}
 			}
 		}
 		return null;
@@ -466,6 +482,32 @@ public class WebSwingClient implements ClientModInitializer {
 		double rx = -Math.cos(yaw);
 		double rz = -Math.sin(yaw);
 		return new Vec(v.x() + rx * side * STEER_ACCEL, v.y(), v.z() + rz * side * STEER_ACCEL);
+	}
+
+	/**
+	 * Inclinación hacia el costado según hacia dónde te movés de lado (con un poco de histéresis).
+	 * Moverte a la izquierda deja los pies hacia la derecha (+1) y al revés (-1).
+	 */
+	private int bank = 0;
+
+	private int bankFor(LocalPlayer player) {
+		if (mode != Mode.SWING) {
+			bank = 0;
+			return 0;
+		}
+		double yaw = Math.toRadians(player.yBodyRot);
+		double rightX = -Math.cos(yaw);
+		double rightZ = -Math.sin(yaw);
+		Vec3 v = player.getDeltaMovement();
+		double lateral = v.x * rightX + v.z * rightZ;
+		if (lateral < -BANK_ENTER) {
+			bank = 1;
+		} else if (lateral > BANK_ENTER) {
+			bank = -1;
+		} else if (Math.abs(lateral) < BANK_EXIT) {
+			bank = 0;
+		}
+		return bank;
 	}
 
 	/**

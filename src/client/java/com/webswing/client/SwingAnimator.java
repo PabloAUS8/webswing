@@ -4,6 +4,8 @@ import com.webswing.WebSwingMod;
 import com.zigythebird.playeranim.animation.PlayerAnimationController;
 import com.zigythebird.playeranim.api.PlayerAnimationAccess;
 import com.zigythebird.playeranim.api.PlayerAnimationFactory;
+import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractFadeModifier;
+import com.zigythebird.playeranimcore.easing.EasingType;
 import com.zigythebird.playeranimcore.enums.PlayState;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
@@ -105,32 +107,64 @@ public final class SwingAnimator {
 
 	public static void reset() {
 		current = Pose.NONE;
+		currentBank = 0;
 	}
 
 	/** Cambia la pose solo cuando cambia (no se llama cada tick a la librería). */
-	public static void set(LocalPlayer player, Pose pose) {
-		if (pose == current) {
+	/** Cuántos ticks dura el fundido entre una animación y la siguiente. */
+	private static final int FADE_TICKS = 6;
+	private static int currentBank = 0;
+
+	private static Identifier idFor(Pose pose, int bank) {
+		String base = switch (pose) {
+			case THROW_RIGHT -> "swing_throw_right";
+			case THROW_LEFT -> "swing_throw_left";
+			case LAUNCH -> "swing_launch";
+			case HANG -> "swing_hang";
+			case HANG_RISE -> "swing_hang_rise";
+			case HANG_DIVE -> "swing_hang_dive";
+			case HANG_FAST -> "swing_hang_fast";
+			case CARRY_TUCK -> "swing_carry_tuck";
+			case CARRY_SPREAD -> "swing_carry_spread";
+			case CARRY_RISE -> "swing_carry_rise";
+			case CARRY -> "swing_carry";
+			case NONE -> null;
+		};
+		if (base == null) {
+			return null;
+		}
+		boolean banks = pose == Pose.HANG || pose == Pose.HANG_RISE || pose == Pose.HANG_DIVE
+				|| pose == Pose.HANG_FAST;
+		if (banks && bank != 0) {
+			base = base + (bank > 0 ? "_r" : "_l");
+		}
+		return Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, base);
+	}
+
+	/**
+	 * bank: -1 = pies hacia la izquierda, 0 = recto, +1 = pies hacia la derecha.
+	 * Cada cambio de animación se hace con un fundido corto para que no haya saltos.
+	 */
+	public static void set(LocalPlayer player, Pose pose, int bank) {
+		if (pose == current && bank == currentBank) {
 			return;
 		}
+		boolean wasPlaying = current != Pose.NONE;
 		current = pose;
+		currentBank = bank;
 		PlayerAnimationController controller =
 				(PlayerAnimationController) PlayerAnimationAccess.getPlayerAnimationLayer(player, LAYER);
 		if (controller == null) {
 			return;
 		}
-		switch (pose) {
-			case THROW_RIGHT -> controller.triggerAnimation(THROW_RIGHT);
-			case THROW_LEFT -> controller.triggerAnimation(THROW_LEFT);
-			case LAUNCH -> controller.triggerAnimation(LAUNCH);
-			case HANG_FAST -> controller.triggerAnimation(HANG_FAST);
-			case CARRY_TUCK -> controller.triggerAnimation(CARRY_TUCK);
-			case CARRY_SPREAD -> controller.triggerAnimation(CARRY_SPREAD);
-			case HANG_RISE -> controller.triggerAnimation(HANG_RISE);
-			case HANG_DIVE -> controller.triggerAnimation(HANG_DIVE);
-			case CARRY_RISE -> controller.triggerAnimation(CARRY_RISE);
-			case HANG -> controller.triggerAnimation(HANG);
-			case CARRY -> controller.triggerAnimation(CARRY);
-			case NONE -> controller.stopTriggeredAnimation();
+		Identifier id = idFor(pose, bank);
+		if (id == null) {
+			controller.stopTriggeredAnimation();
+		} else if (wasPlaying) {
+			controller.replaceAnimationWithFade(
+					AbstractFadeModifier.standardFadeIn(FADE_TICKS, EasingType.EASE_IN_OUT_SINE), id);
+		} else {
+			controller.triggerAnimation(id);
 		}
 	}
 
