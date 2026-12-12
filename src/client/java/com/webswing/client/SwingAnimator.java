@@ -27,12 +27,18 @@ public final class SwingAnimator {
 			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_hang_rise");
 	private static final Identifier HANG_DIVE =
 			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_hang_dive");
+	private static final Identifier HANG_FAST =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_hang_fast");
+	private static final Identifier CARRY_TUCK =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_carry_tuck");
+	private static final Identifier CARRY_SPREAD =
+			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_carry_spread");
 	private static final Identifier CARRY_RISE =
 			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_carry_rise");
 	private static final Identifier CARRY =
 			Identifier.fromNamespaceAndPath(WebSwingMod.MOD_ID, "swing_carry");
 
-	public enum Pose { NONE, THROW_RIGHT, THROW_LEFT, HANG, HANG_RISE, HANG_DIVE, LAUNCH, CARRY_RISE, CARRY }
+	public enum Pose { NONE, THROW_RIGHT, THROW_LEFT, HANG, HANG_RISE, HANG_DIVE, HANG_FAST, LAUNCH, CARRY_RISE, CARRY_TUCK, CARRY_SPREAD, CARRY }
 
 	private static Pose current = Pose.NONE;
 
@@ -64,6 +70,9 @@ public final class SwingAnimator {
 			case THROW_RIGHT -> controller.triggerAnimation(THROW_RIGHT);
 			case THROW_LEFT -> controller.triggerAnimation(THROW_LEFT);
 			case LAUNCH -> controller.triggerAnimation(LAUNCH);
+			case HANG_FAST -> controller.triggerAnimation(HANG_FAST);
+			case CARRY_TUCK -> controller.triggerAnimation(CARRY_TUCK);
+			case CARRY_SPREAD -> controller.triggerAnimation(CARRY_SPREAD);
 			case HANG_RISE -> controller.triggerAnimation(HANG_RISE);
 			case HANG_DIVE -> controller.triggerAnimation(HANG_DIVE);
 			case CARRY_RISE -> controller.triggerAnimation(CARRY_RISE);

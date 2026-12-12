@@ -172,9 +172,13 @@ public class WebSwingClient implements ClientModInitializer {
 		SwingAnimator.set(player, switch (mode) {
 			case SWING -> ticksInMode < THROW_TICKS
 					? (webOnRight ? SwingAnimator.Pose.THROW_RIGHT : SwingAnimator.Pose.THROW_LEFT)
-					: (risingPhase ? SwingAnimator.Pose.HANG_RISE : SwingAnimator.Pose.HANG_DIVE);
+					: (risingPhase ? SwingAnimator.Pose.HANG_RISE
+							: (player.getDeltaMovement().horizontalDistance() > 0.9
+									? SwingAnimator.Pose.HANG_FAST : SwingAnimator.Pose.HANG_DIVE));
 			case CARRY -> launchTicks > 0 ? SwingAnimator.Pose.LAUNCH
-					: (vy > 0.1 ? SwingAnimator.Pose.CARRY_RISE : SwingAnimator.Pose.CARRY);
+					: (vy > 0.1
+							? (ticksInMode <= 16 ? SwingAnimator.Pose.CARRY_TUCK : SwingAnimator.Pose.CARRY_RISE)
+							: (ticksInMode > 32 ? SwingAnimator.Pose.CARRY_SPREAD : SwingAnimator.Pose.CARRY));
 			default -> SwingAnimator.Pose.NONE;
 		});
 	}
