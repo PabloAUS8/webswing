@@ -42,6 +42,58 @@ public final class SwingAnimator {
 
 	private static Pose current = Pose.NONE;
 
+	public static Pose currentPose() {
+		return current;
+	}
+
+	/**
+	 * Donde queda la mano (o el punto donde se juntan las dos) respecto a tus pies, segun la pose:
+	 * {lateral derecha, adelante, arriba}, en bloques, en el sentido en que mira el cuerpo.
+	 * Valores: inclinacion del cuerpo, giro x del brazo, giro z del brazo (convencion del brazo derecho).
+	 */
+	public static double[] handOffsets(Pose pose, boolean webOnRight) {
+		double lean;
+		double armX;
+		double armZ;
+		boolean twoHands = true;
+		switch (pose) {
+			case THROW_RIGHT, THROW_LEFT -> {
+				lean = 10; armX = -155; armZ = 6; twoHands = false;
+			}
+			case HANG -> {
+				lean = 14; armX = -165; armZ = 24;
+			}
+			case HANG_RISE -> {
+				lean = 4; armX = -168; armZ = 24;
+			}
+			case HANG_DIVE -> {
+				lean = 30; armX = -160; armZ = 26;
+			}
+			case HANG_FAST -> {
+				lean = 46; armX = -158; armZ = 26;
+			}
+			default -> {
+				return null;
+			}
+		}
+		double b = Math.toRadians(lean);
+		double th = Math.toRadians(armX);
+		double ph = Math.toRadians(armZ);
+		double len = 0.675;
+		double shoulderUp = 0.7 + 0.65 * Math.cos(b);
+		double shoulderFwd = 0.65 * Math.sin(b);
+		double upVec = -Math.cos(th);
+		double fwdVec = -Math.sin(th);
+		double outward = -upVec * Math.sin(ph);
+		double up = shoulderUp + len * upVec * Math.cos(ph);
+		double fwd = shoulderFwd + len * fwdVec;
+		double lateral = 0.0;
+		if (!twoHands) {
+			lateral = (webOnRight ? 1.0 : -1.0) * (0.28 + len * outward);
+		}
+		return new double[] {lateral, fwd, up};
+	}
+
 	private SwingAnimator() {
 	}
 
