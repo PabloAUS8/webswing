@@ -115,6 +115,8 @@ public class WebSwingClient implements ClientModInitializer {
 	private boolean handHidden = false;
 	/** Fase del balanceo para la animación: true = subiendo (histéresis para no parpadear). */
 	private boolean risingPhase = false;
+	/** Ticks hasta que suena el golpe de la telaraña al pegarse (0 = nada pendiente). */
+	private int stickSoundCountdown = 0;
 	private boolean fastPhase = false;
 	private boolean wasInvisible = false;
 	private static final int THROW_TICKS = 8;
@@ -209,7 +211,7 @@ public class WebSwingClient implements ClientModInitializer {
 				} else {
 					pick = SwingProcedural.Trick.SPIN;
 				}
-				SwingProcedural.startTrick(pick);
+				startTrickWithSound(pick);
 			}
 		}
 
@@ -270,6 +272,16 @@ public class WebSwingClient implements ClientModInitializer {
 		} else if (vy < -0.06) {
 			risingPhase = false;
 		}
+		// Sonidos: golpe de la telaraña al pegarse y viento según la velocidad.
+		if (stickSoundCountdown > 0 && --stickSoundCountdown == 0 && (mode == Mode.SWING || mode == Mode.ZIP)) {
+			WebSounds.stick();
+		}
+		if (mode == Mode.NONE) {
+			WebSounds.windStop();
+		} else {
+			WebSounds.windTick(player.getDeltaMovement().length());
+		}
+
 		// Las poses fijas ya no se usan: el cuerpo se calcula en tiempo real (SwingProcedural).
 		SwingAnimator.set(player, SwingAnimator.Pose.NONE, 0);
 		SwingProcedural.Kind procKind = mode == Mode.SWING ? SwingProcedural.Kind.SWING
@@ -293,6 +305,8 @@ public class WebSwingClient implements ClientModInitializer {
 		physics.attach(toVec(hit.getLocation()), bodyPosition(player));
 		anchorBlock = hit.getBlockPos();
 		webOnRight = isAnchorOnRight(player, physics.anchor());
+		WebSounds.shoot();
+		stickSoundCountdown = 3;
 		launchTicks = 0;
 		mode = Mode.SWING;
 		ticksInMode = 0;
@@ -428,6 +442,11 @@ public class WebSwingClient implements ClientModInitializer {
 		WebRopeRenderer.show(physics.anchor(), webOnRight, ticksInMode >= THROW_TICKS);
 	}
 
+	private static void startTrickWithSound(SwingProcedural.Trick trick) {
+		SwingProcedural.startTrick(trick);
+		WebSounds.trick();
+	}
+
 	private void tryZip(Minecraft client, LocalPlayer player) {
 		Vec3 eye = player.getEyePosition();
 		Vec3 end = eye.add(player.getLookAngle().scale(ZIP_RANGE));
@@ -437,6 +456,8 @@ public class WebSwingClient implements ClientModInitializer {
 			return;
 		}
 		zipTarget = toVec(hit.getLocation());
+		WebSounds.zip();
+		stickSoundCountdown = 6;
 		mode = Mode.ZIP;
 		ticksInMode = 0;
 		launchTicks = 0;
@@ -470,7 +491,7 @@ public class WebSwingClient implements ClientModInitializer {
 		cooldown = 6;
 		launchTicks = 0;
 		if (RANDOM.nextDouble() < 0.7 && clearBelow(player)) {
-			SwingProcedural.startTrick(pickTrick(player, toVec(player.getDeltaMovement())));
+			startTrickWithSound(pickTrick(player, toVec(player.getDeltaMovement())));
 		}
 	}
 
@@ -513,6 +534,9 @@ public class WebSwingClient implements ClientModInitializer {
 				case SPIN -> w[i] = 14;
 				case FRONT_TWIST -> w[i] = speed > 1.0 ? 10 : 3;
 				case BACK_TWIST -> w[i] = speed > 1.0 ? 10 : 3;
+				case DOUBLE_BACK -> w[i] = speed > 1.2 ? 9 : 0;
+				case CARTWHEEL_FLIP -> w[i] = Math.abs(vr) > 0.15 ? 14 : 4;
+				case TRIPLE_SPIN -> w[i] = speed > 1.1 ? 8 : 2;
 			}
 		}
 		double total = 0;
@@ -538,6 +562,7 @@ public class WebSwingClient implements ClientModInitializer {
 		Vec out = ticksInMode > 4 ? SwingPhysics.releaseLaunch(trueVelocity) : trueVelocity;
 		player.setDeltaMovement(out.x(), out.y(), out.z());
 
+		WebSounds.release();
 		mode = Mode.CARRY;
 		ticksInMode = 0;
 		cooldown = 4;
@@ -546,7 +571,7 @@ public class WebSwingClient implements ClientModInitializer {
 		// Acrobacia automática al soltar (si hay velocidad, vas subiendo o plano y hay espacio abajo).
 		if (ticksInModeBeforeRelease > 12 && out.length() > 0.8 && out.y() > -0.25
 				&& RANDOM.nextDouble() < 0.85 && clearBelow(player)) {
-			SwingProcedural.startTrick(pickTrick(player, out));
+			startTrickWithSound(pickTrick(player, out));
 		}
 	}
 

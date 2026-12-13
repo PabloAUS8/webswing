@@ -1,0 +1,34 @@
+{
+ "web_shoot": {
+  "sounds": [
+   "webswing:web_shoot_1",
+   "webswing:web_shoot_2",
+   "webswing:web_shoot_3"
+  ]
+ },
+ "web_stick": {
+  "sounds": [
+   "webswing:web_stick"
+  ]
+ },
+ "web_release": {
+  "sounds": [
+   "webswing:web_release"
+  ]
+ },
+ "wind": {
+  "sounds": [
+   "webswing:wind_loop"
+  ]
+ },
+ "web_zip": {
+  "sounds": [
+   "webswing:web_zip"
+  ]
+ },
+ "trick_whoosh": {
+  "sounds": [
+   "webswing:trick_whoosh"
+  ]
+ }
+}

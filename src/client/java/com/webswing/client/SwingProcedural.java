@@ -29,7 +29,10 @@ public final class SwingProcedural {
 		ROLL_RIGHT(0, 0, 360, 0.70, true),
 		SPIN(0, 360, 0, 0.65, false),
 		FRONT_TWIST(360, 360, 0, 0.85, true),
-		BACK_TWIST(-360, -360, 0, 0.85, true);
+		BACK_TWIST(-360, -360, 0, 0.85, true),
+		DOUBLE_BACK(-720, 0, 0, 1.05, true),
+		CARTWHEEL_FLIP(360, 0, 360, 0.90, true),
+		TRIPLE_SPIN(0, 1080, 0, 0.95, false);
 
 		final double x;
 		final double y;
@@ -56,6 +59,8 @@ public final class SwingProcedural {
 	private static volatile Kind kind = Kind.NONE;
 	private static volatile boolean webRight = true;
 	private static volatile boolean gripped = false;
+	/** 0..1 según la velocidad; hace que las piernas y la cabeza se muevan más cuanto más rápido vas. */
+	private static volatile double energy = 0;
 	private static boolean layerOn = false;
 	private static long layerOffAtNanos = 0;
 	private static long lastFrameNanos = 0;
@@ -148,6 +153,7 @@ public final class SwingProcedural {
 		Vec right = new Vec(-Math.cos(yaw), 0, -Math.sin(yaw));
 		double speed = velocity.length();
 		double sf = clamp(speed / 1.4, 0, 1);
+		energy = sf;
 		double vr = velocity.dot(right);
 		double h = velocity.horizontalLength();
 
@@ -162,8 +168,9 @@ public final class SwingProcedural {
 			double pitch = clamp(Math.toDegrees(Math.atan2(uf, uy)), -75, 75);
 			double roll = clamp(-Math.toDegrees(Math.atan2(ur, uy)), -75, 75);
 			gripped = ticksInMode >= 8;
-			target[BX] = (float) pitch;
-			target[BY] = 0;
+			// Un poco de estiramiento extra al ir rápido y un giro leve del torso hacia el lado del giro.
+			target[BX] = (float) clamp(pitch + 8 * sf * Math.signum(pitch == 0 ? 1 : pitch), -80, 80);
+			target[BY] = (float) clamp(-roll * 0.18, -14, 14);
 			target[BZ] = (float) roll;
 
 			// Brazo del lado de la telaraña siempre arriba; el otro se suma al agarrar con las dos manos.
@@ -307,14 +314,23 @@ public final class SwingProcedural {
 		}
 		switch (name) {
 			case "body" -> set(bone, bx, by, bz);
-			case "head" -> set(bone, cur[HX] + 14 * tuck, 0, 0);
+			case "head" -> set(bone, cur[HX] + 14 * tuck + live(0.9, 1.2) * 2.5, live(0.5, 0.0) * 4.0, 0);
 			case "right_arm" -> set(bone, cur[RAX] - 70 * tuck, 0, cur[RAZ] - 12 * tuck);
 			case "left_arm" -> set(bone, cur[LAX] - 70 * tuck, 0, cur[LAZ] + 12 * tuck);
-			case "right_leg" -> set(bone, cur[RLX] - 95 * tuck, 0, cur[RLZ]);
-			case "left_leg" -> set(bone, cur[LLX] - 100 * tuck, 0, cur[LLZ]);
+			case "right_leg" -> set(bone, cur[RLX] - 95 * tuck + live(5.6, 0.0) * 7, 0, cur[RLZ] + live(3.1, 0.7) * 3);
+			case "left_leg" -> set(bone, cur[LLX] - 100 * tuck + live(5.6, Math.PI) * 7, 0, cur[LLZ] + live(3.1, 2.2) * 3);
 			default -> {
 			}
 		}
+	}
+
+	/** Oscilación suave que crece con la velocidad (las piernas "corren" en el aire y la cabeza se mece). */
+	private static double live(double hz, double phase) {
+		if (kind == Kind.NONE) {
+			return 0;
+		}
+		double t = System.nanoTime() / 1.0e9;
+		return Math.sin(t * hz + phase) * energy;
 	}
 
 	private static void set(PlayerAnimBone bone, double x, double y, double z) {
