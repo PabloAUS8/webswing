@@ -279,7 +279,7 @@ public class WebSwingClient implements ClientModInitializer {
 		if (mode == Mode.NONE) {
 			WebSounds.windStop();
 		} else {
-			WebSounds.windTick(player.getDeltaMovement().length(), mode == Mode.SWING);
+			WebSounds.windTick(player.getDeltaMovement().length());
 		}
 
 		// Las poses fijas ya no se usan: el cuerpo se calcula en tiempo real (SwingProcedural).
@@ -562,7 +562,6 @@ public class WebSwingClient implements ClientModInitializer {
 		Vec out = ticksInMode > 4 ? SwingPhysics.releaseLaunch(trueVelocity) : trueVelocity;
 		player.setDeltaMovement(out.x(), out.y(), out.z());
 
-		WebSounds.release();
 		mode = Mode.CARRY;
 		ticksInMode = 0;
 		cooldown = 4;

@@ -9,14 +9,11 @@
    "webswing:web_stick"
   ]
  },
- "web_release": {
-  "sounds": [
-   "webswing:web_release"
-  ]
- },
  "wind": {
   "sounds": [
-   "webswing:wind_loop"
+   "webswing:wind_a",
+   "webswing:wind_b",
+   "webswing:wind_c"
   ]
  },
  "web_zip": {

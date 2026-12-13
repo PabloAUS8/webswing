@@ -13,7 +13,6 @@ import net.minecraft.sounds.SoundEvent;
 public final class WebSounds {
 	private static final SoundEvent SHOOT = event("web_shoot");
 	private static final SoundEvent STICK = event("web_stick");
-	private static final SoundEvent RELEASE = event("web_release");
 	private static final SoundEvent WIND = event("wind");
 	private static final SoundEvent ZIP = event("web_zip");
 	private static final SoundEvent TRICK = event("trick_whoosh");
@@ -21,11 +20,12 @@ public final class WebSounds {
 	private static final java.util.Random RANDOM = new java.util.Random();
 
 	private static int windCountdown = 0;
-	private static double lastSpeed = 0;
-	private static double lastSpeed2 = 0;
-	/** Velocidades mínimas (bloques por tick) para que suene el viento en el balanceo y en vuelo libre. */
-	private static final double SWING_PEAK_MIN_SPEED = 0.75;
-	private static final double FREE_FLIGHT_MIN_SPEED = 1.1;
+	/** Cada cuántos ticks arranca un trozo nuevo de viento (10 ticks = 0,5 s; cada trozo dura 1 s). */
+	private static final int WIND_INTERVAL_TICKS = 10;
+	/** Velocidad (bloques por tick) mínima para que suene, y volumen: base + extra cuanto más rápido. */
+	private static final double WIND_MIN_SPEED = 0.35;
+	private static final double WIND_BASE_VOLUME = 0.10;
+	private static final double WIND_EXTRA_VOLUME = 0.38;
 
 	private WebSounds() {
 	}
@@ -46,10 +46,6 @@ public final class WebSounds {
 		play(STICK, 0.55f, 0.95f + RANDOM.nextFloat() * 0.1f);
 	}
 
-	public static void release() {
-		play(RELEASE, 0.4f, 0.95f + RANDOM.nextFloat() * 0.1f);
-	}
-
 	public static void zip() {
 		play(ZIP, 0.7f, 1.0f);
 	}
@@ -59,38 +55,26 @@ public final class WebSounds {
 	}
 
 	/**
-	 * Viento del balanceo: una "pasada" de whoosh cada vez que cruzás el punto más rápido del arco
-	 * (donde la velocidad deja de subir y empieza a bajar), con más volumen y tono cuanto más rápido vas.
-	 * Al volar libre o hacer zip suena una pasada más suave de vez en cuando. Despacio no suena nada.
+	 * Viento constante: cada medio segundo arranca un trozo de 1 s con entrada y salida suaves, así que
+	 * se solapan sin cortes. El volumen y el tono de cada trozo salen de tu velocidad en ese momento,
+	 * y el viento sube y baja con ella. Muy despacio no suena.
 	 */
-	public static void windTick(double speed, boolean swinging) {
-		double previous = lastSpeed;
-		double beforePrevious = lastSpeed2;
-		lastSpeed2 = lastSpeed;
-		lastSpeed = speed;
+	public static void windTick(double speed) {
 		if (windCountdown > 0) {
 			windCountdown--;
-		}
-		if (windCountdown > 0) {
 			return;
 		}
-		if (swinging) {
-			boolean peak = previous > speed && previous >= beforePrevious;
-			if (peak && previous > SWING_PEAK_MIN_SPEED) {
-				double sf = Math.min(1.0, (previous - SWING_PEAK_MIN_SPEED) / 1.0);
-				play(WIND, (float) (0.30 + 0.55 * sf), (float) (0.90 + 0.25 * sf));
-				windCountdown = 30;
-			}
-		} else if (speed > FREE_FLIGHT_MIN_SPEED) {
-			double sf = Math.min(1.0, (speed - FREE_FLIGHT_MIN_SPEED) / 1.0);
-			play(WIND, (float) (0.15 + 0.30 * sf), (float) (0.85 + 0.20 * sf));
-			windCountdown = 40;
+		if (speed < WIND_MIN_SPEED) {
+			return;
 		}
+		windCountdown = WIND_INTERVAL_TICKS - 1;
+		double sf = Math.min(1.0, (speed - WIND_MIN_SPEED) / 1.5);
+		float volume = (float) (WIND_BASE_VOLUME + WIND_EXTRA_VOLUME * sf * sf);
+		float pitch = (float) (0.90 + 0.22 * sf);
+		play(WIND, volume, pitch);
 	}
 
 	public static void windStop() {
 		windCountdown = 0;
-		lastSpeed = 0;
-		lastSpeed2 = 0;
 	}
 }
