@@ -20,11 +20,12 @@ public final class WebSounds {
 
 	private static final java.util.Random RANDOM = new java.util.Random();
 
-	/** Cada cuántos ticks se lanza un trozo de viento (cada trozo dura 0,9 s y se funde con el siguiente). */
-	private static final int WIND_INTERVAL_TICKS = 12;
 	private static int windCountdown = 0;
-	/** Velocidad (bloques por tick) a partir de la cual empieza a sonar el viento. */
-	private static final double WIND_MIN_SPEED = 1.0;
+	private static double lastSpeed = 0;
+	private static double lastSpeed2 = 0;
+	/** Velocidades mínimas (bloques por tick) para que suene el viento en el balanceo y en vuelo libre. */
+	private static final double SWING_PEAK_MIN_SPEED = 0.75;
+	private static final double FREE_FLIGHT_MIN_SPEED = 1.1;
 
 	private WebSounds() {
 	}
@@ -58,27 +59,38 @@ public final class WebSounds {
 	}
 
 	/**
-	 * Viento: suena más fuerte y más agudo cuanto más rápido vas. Se llama una vez por tick con
-	 * tu velocidad (bloques por tick); por debajo de cierta velocidad no suena.
+	 * Viento del balanceo: una "pasada" de whoosh cada vez que cruzás el punto más rápido del arco
+	 * (donde la velocidad deja de subir y empieza a bajar), con más volumen y tono cuanto más rápido vas.
+	 * Al volar libre o hacer zip suena una pasada más suave de vez en cuando. Despacio no suena nada.
 	 */
-	public static void windTick(double speed) {
-		// Solo suena cuando vas realmente rápido; despacio no suena nada.
-		if (speed < WIND_MIN_SPEED) {
-			windCountdown = 0;
-			return;
-		}
+	public static void windTick(double speed, boolean swinging) {
+		double previous = lastSpeed;
+		double beforePrevious = lastSpeed2;
+		lastSpeed2 = lastSpeed;
+		lastSpeed = speed;
 		if (windCountdown > 0) {
 			windCountdown--;
+		}
+		if (windCountdown > 0) {
 			return;
 		}
-		windCountdown = WIND_INTERVAL_TICKS;
-		double sf = Math.min(1.0, (speed - WIND_MIN_SPEED) / 1.0);
-		float volume = (float) (0.06 + 0.26 * sf);
-		float pitch = (float) (0.85 + 0.30 * sf);
-		play(WIND, volume, pitch);
+		if (swinging) {
+			boolean peak = previous > speed && previous >= beforePrevious;
+			if (peak && previous > SWING_PEAK_MIN_SPEED) {
+				double sf = Math.min(1.0, (previous - SWING_PEAK_MIN_SPEED) / 1.0);
+				play(WIND, (float) (0.30 + 0.55 * sf), (float) (0.90 + 0.25 * sf));
+				windCountdown = 30;
+			}
+		} else if (speed > FREE_FLIGHT_MIN_SPEED) {
+			double sf = Math.min(1.0, (speed - FREE_FLIGHT_MIN_SPEED) / 1.0);
+			play(WIND, (float) (0.15 + 0.30 * sf), (float) (0.85 + 0.20 * sf));
+			windCountdown = 40;
+		}
 	}
 
 	public static void windStop() {
 		windCountdown = 0;
+		lastSpeed = 0;
+		lastSpeed2 = 0;
 	}
 }

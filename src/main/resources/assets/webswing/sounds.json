@@ -1,9 +1,7 @@
 {
  "web_shoot": {
   "sounds": [
-   "webswing:web_shoot_1",
-   "webswing:web_shoot_2",
-   "webswing:web_shoot_3"
+   "webswing:web_shoot_1"
   ]
  },
  "web_stick": {

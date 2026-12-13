@@ -279,7 +279,7 @@ public class WebSwingClient implements ClientModInitializer {
 		if (mode == Mode.NONE) {
 			WebSounds.windStop();
 		} else {
-			WebSounds.windTick(player.getDeltaMovement().length());
+			WebSounds.windTick(player.getDeltaMovement().length(), mode == Mode.SWING);
 		}
 
 		// Las poses fijas ya no se usan: el cuerpo se calcula en tiempo real (SwingProcedural).
