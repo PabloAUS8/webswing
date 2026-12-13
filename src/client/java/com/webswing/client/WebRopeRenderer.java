@@ -75,20 +75,9 @@ public final class WebRopeRenderer {
 		double py = Mth.lerp(partial, player.yo, player.getY());
 		double pz = Mth.lerp(partial, player.zo, player.getZ());
 
-		// Mano en tercera persona: se calcula con la pose que se esta reproduciendo.
-		double bodyYaw = Math.toRadians(Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot));
-		double rightX = -Math.cos(bodyYaw);
-		double rightZ = -Math.sin(bodyYaw);
-		double fwdX = -Math.sin(bodyYaw);
-		double fwdZ = Math.cos(bodyYaw);
-		double[] off = SwingAnimator.handOffsets(SwingAnimator.currentPose(), rightHand);
-		if (off == null) {
-			off = new double[] {rightHand ? 0.35 : -0.35, 0.3, 1.4};
-		}
-		Vec hand = new Vec(
-				px + rightX * off[0] + fwdX * off[1],
-				py + off[2],
-				pz + rightZ * off[0] + fwdZ * off[1]);
+		// Mano en tercera persona: sale de donde realmente quedan las manos con la pose en tiempo real.
+		double bodyYawDeg = Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot);
+		Vec hand = SwingProcedural.handWorld(new Vec(px, py, pz), bodyYawDeg, rightHand);
 
 		boolean firstPerson = FirstPersonArms.isFirstPerson();
 		FirstPersonArms.View view = null;

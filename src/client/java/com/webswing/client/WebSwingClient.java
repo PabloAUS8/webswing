@@ -147,6 +147,7 @@ public class WebSwingClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
 		WebRopeRenderer.register();
 		SwingAnimator.register();
+		SwingProcedural.register();
 	}
 
 	private void onTick(Minecraft client) {
@@ -172,32 +173,26 @@ public class WebSwingClient implements ClientModInitializer {
 			}
 		}
 
-		// Acrobacias: en el aire después de soltar la telaraña. Las teclas de movimiento eligen cuál.
+		// Acrobacia manual: V en el aire después de soltar. Las teclas de movimiento eligen cuál.
 		while (trickKey.consumeClick()) {
-			if (mode == Mode.CARRY && trickTicks == 0 && ticksInMode >= 2 && !player.onGround()) {
+			if (mode == Mode.CARRY && !SwingProcedural.isTricking() && ticksInMode >= 2 && !player.onGround()) {
 				boolean fwd = client.options.keyUp.isDown();
 				boolean back = client.options.keyDown.isDown();
 				boolean left = client.options.keyLeft.isDown();
 				boolean right = client.options.keyRight.isDown();
+				SwingProcedural.Trick pick;
 				if (left && !right) {
-					trickPose = SwingAnimator.Pose.TRICK_ROLL_LEFT;
+					pick = SwingProcedural.Trick.ROLL_LEFT;
 				} else if (right && !left) {
-					trickPose = SwingAnimator.Pose.TRICK_ROLL_RIGHT;
+					pick = SwingProcedural.Trick.ROLL_RIGHT;
 				} else if (back && !fwd) {
-					trickPose = SwingAnimator.Pose.TRICK_BACK;
+					pick = SwingProcedural.Trick.BACK_FLIP;
 				} else if (fwd) {
-					trickPose = SwingAnimator.Pose.TRICK_FRONT;
+					pick = SwingProcedural.Trick.FRONT_FLIP;
 				} else {
-					trickPose = SwingAnimator.Pose.TRICK_SPIN;
+					pick = SwingProcedural.Trick.SPIN;
 				}
-				trickTicks = TRICK_TICKS;
-				launchTicks = 0;
-			}
-		}
-		if (trickTicks > 0) {
-			trickTicks--;
-			if (mode != Mode.CARRY) {
-				trickTicks = 0;
+				SwingProcedural.startTrick(pick);
 			}
 		}
 
@@ -249,18 +244,13 @@ public class WebSwingClient implements ClientModInitializer {
 		} else if (vy < -0.06) {
 			risingPhase = false;
 		}
-		SwingAnimator.set(player, switch (mode) {
-			case SWING -> ticksInMode < THROW_TICKS
-					? (webOnRight ? SwingAnimator.Pose.THROW_RIGHT : SwingAnimator.Pose.THROW_LEFT)
-					: (risingPhase ? SwingAnimator.Pose.HANG_RISE
-							: (fastPhase ? SwingAnimator.Pose.HANG_FAST : SwingAnimator.Pose.HANG_DIVE));
-			case CARRY -> trickTicks > 0 ? trickPose
-					: launchTicks > 0 ? SwingAnimator.Pose.LAUNCH
-					: (vy > 0.1
-							? (ticksInMode <= 16 ? SwingAnimator.Pose.CARRY_TUCK : SwingAnimator.Pose.CARRY_RISE)
-							: (ticksInMode > 32 ? SwingAnimator.Pose.CARRY_SPREAD : SwingAnimator.Pose.CARRY));
-			default -> SwingAnimator.Pose.NONE;
-		}, bankFor(player));
+		// Las poses fijas ya no se usan: el cuerpo se calcula en tiempo real (SwingProcedural).
+		SwingAnimator.set(player, SwingAnimator.Pose.NONE, 0);
+		SwingProcedural.Kind procKind = mode == Mode.SWING ? SwingProcedural.Kind.SWING
+				: (mode == Mode.CARRY ? SwingProcedural.Kind.CARRY : SwingProcedural.Kind.NONE);
+		Vec feetPos = toVec(player.position());
+		SwingProcedural.tick(procKind, feetPos, player.yBodyRot, toVec(player.getDeltaMovement()),
+				mode == Mode.SWING ? physics.anchor() : feetPos, webOnRight, ticksInMode, launchTicks);
 	}
 
 	// ------------------------------------------------------------------
@@ -403,6 +393,50 @@ public class WebSwingClient implements ClientModInitializer {
 		WebRopeRenderer.show(physics.anchor(), webOnRight, ticksInMode >= THROW_TICKS);
 	}
 
+	private static final java.util.Random RANDOM = new java.util.Random();
+
+	/** Hay al menos 7 bloques de aire debajo (para no hacer una voltereta contra el suelo). */
+	private static boolean clearBelow(LocalPlayer player) {
+		Minecraft mc = Minecraft.getInstance();
+		Vec3 from = player.position();
+		BlockHitResult down = mc.level.clip(new ClipContext(
+				from, from.add(0, -7, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		return down.getType() != HitResult.Type.BLOCK;
+	}
+
+	/** Elige una acrobacia con variedad; si te movés de costado, prefiere el giro lateral. */
+	private static SwingProcedural.Trick pickTrick(LocalPlayer player, Vec velocity) {
+		double yaw = Math.toRadians(player.yBodyRot);
+		double vr = velocity.x() * -Math.cos(yaw) + velocity.z() * -Math.sin(yaw);
+		double speed = velocity.length();
+		SwingProcedural.Trick[] all = SwingProcedural.Trick.values();
+		double[] w = new double[all.length];
+		for (int i = 0; i < all.length; i++) {
+			switch (all[i]) {
+				case FRONT_FLIP -> w[i] = 25;
+				case BACK_FLIP -> w[i] = 15;
+				case DOUBLE_FRONT -> w[i] = speed > 1.2 ? 12 : 0;
+				case ROLL_LEFT -> w[i] = vr < -0.15 ? 35 : 6;
+				case ROLL_RIGHT -> w[i] = vr > 0.15 ? 35 : 6;
+				case SPIN -> w[i] = 14;
+				case FRONT_TWIST -> w[i] = speed > 1.0 ? 10 : 3;
+				case BACK_TWIST -> w[i] = speed > 1.0 ? 10 : 3;
+			}
+		}
+		double total = 0;
+		for (double x : w) {
+			total += x;
+		}
+		double r = RANDOM.nextDouble() * total;
+		for (int i = 0; i < all.length; i++) {
+			r -= w[i];
+			if (r <= 0) {
+				return all[i];
+			}
+		}
+		return SwingProcedural.Trick.FRONT_FLIP;
+	}
+
 	private void release(LocalPlayer player) {
 		Vec velocity = toVec(player.getDeltaMovement());
 		Vec trueVelocity = player.onGround() ? velocity : SwingPhysics.undoVanillaAirPhysics(velocity);
@@ -416,6 +450,12 @@ public class WebSwingClient implements ClientModInitializer {
 		ticksInMode = 0;
 		cooldown = 4;
 		launchTicks = ticksInModeBeforeRelease > 4 ? LAUNCH_ANIM_TICKS : 0;
+
+		// Acrobacia automática al soltar (si hay velocidad, vas subiendo o plano y hay espacio abajo).
+		if (ticksInModeBeforeRelease > 12 && out.length() > 0.8 && out.y() > -0.25
+				&& RANDOM.nextDouble() < 0.85 && clearBelow(player)) {
+			SwingProcedural.startTrick(pickTrick(player, out));
+		}
 	}
 
 	// ------------------------------------------------------------------
