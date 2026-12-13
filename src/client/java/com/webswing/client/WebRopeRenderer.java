@@ -44,6 +44,8 @@ public final class WebRopeRenderer {
 	private static volatile boolean rightHand = true;
 	/** true = ya te agarraste con las dos manos. */
 	private static volatile boolean gripped = false;
+	/** true = zip con las dos manos: dos telarañas hacia el mismo punto. */
+	private static volatile boolean zip = false;
 
 	private WebRopeRenderer() {
 	}
@@ -56,10 +58,18 @@ public final class WebRopeRenderer {
 		anchor = anchorPoint;
 		rightHand = right;
 		gripped = twoHands;
+		zip = false;
+	}
+
+	public static void showZip(Vec target) {
+		anchor = target;
+		zip = true;
+		gripped = true;
 	}
 
 	public static void hide() {
 		anchor = null;
+		zip = false;
 	}
 
 	private static void render(LevelRenderContext context) {
@@ -78,14 +88,25 @@ public final class WebRopeRenderer {
 		// Mano en tercera persona: sale de donde realmente quedan las manos con la pose en tiempo real.
 		double bodyYawDeg = Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot);
 		Vec hand = SwingProcedural.handWorld(new Vec(px, py, pz), bodyYawDeg, rightHand);
+		Vec hand2 = null;
+		if (zip) {
+			hand = SwingProcedural.handWorldSingle(new Vec(px, py, pz), bodyYawDeg, true);
+			hand2 = SwingProcedural.handWorldSingle(new Vec(px, py, pz), bodyYawDeg, false);
+		}
 
 		boolean firstPerson = FirstPersonArms.isFirstPerson();
 		FirstPersonArms.View view = null;
 		if (firstPerson) {
 			view = FirstPersonArms.view(player, partial);
-			hand = gripped
-					? FirstPersonArms.gripPoint(view, rightHand, target)
-					: FirstPersonArms.handTip(view, rightHand, FirstPersonArms.aimPoint(view, target));
+			if (zip) {
+				Vec aim = FirstPersonArms.aimPoint(view, target);
+				hand = FirstPersonArms.handTip(view, true, aim);
+				hand2 = FirstPersonArms.handTip(view, false, aim);
+			} else {
+				hand = gripped
+						? FirstPersonArms.gripPoint(view, rightHand, target)
+						: FirstPersonArms.handTip(view, rightHand, FirstPersonArms.aimPoint(view, target));
+			}
 		}
 
 		Vec3 cam = context.levelState().cameraRenderState.pos;
@@ -102,6 +123,9 @@ public final class WebRopeRenderer {
 		RenderType lineType = RenderTypes.entityTranslucent(LINE_TEXTURE);
 		VertexConsumer lines = bufferSource.getBuffer(lineType);
 		drawBraid(lines, pose, hand, target, camPos);
+		if (hand2 != null) {
+			drawBraid(lines, pose, hand2, target, camPos);
+		}
 		flush(bufferSource, lineType);
 
 		// --- Salpicadura en la pared ---
@@ -114,7 +138,11 @@ public final class WebRopeRenderer {
 		if (firstPerson) {
 			RenderType skinType = RenderTypes.entityTranslucent(FirstPersonArms.skin(player));
 			VertexConsumer arms = bufferSource.getBuffer(skinType);
-			if (gripped) {
+			if (zip) {
+				Vec aim = FirstPersonArms.aimPoint(view, target);
+				FirstPersonArms.drawArm(arms, pose, view, true, aim, FirstPersonArms.ARM_LENGTH);
+				FirstPersonArms.drawArm(arms, pose, view, false, aim, FirstPersonArms.ARM_LENGTH);
+			} else if (gripped) {
 				FirstPersonArms.drawArm(arms, pose, view, rightHand, hand,
 						FirstPersonArms.reachTo(view, rightHand, hand));
 				FirstPersonArms.drawArm(arms, pose, view, !rightHand, hand,

@@ -72,11 +72,22 @@ public class WebSwingClient implements ClientModInitializer {
 	/** Tirón hacia el ancla que acompaña al salto desde el suelo. */
 	private static final double GROUND_PUSH_PULL = 0.25;
 
-	private enum Mode { NONE, SWING, CARRY }
+	private enum Mode { NONE, SWING, CARRY, ZIP }
 
 	private static KeyMapping swingKey;
 	private static KeyMapping calibrateKey;
 	private static KeyMapping trickKey;
+	private static KeyMapping zipKey;
+	// ---- Zip con las dos manos ----
+	private static final double ZIP_RANGE = 60.0;
+	private static final double ZIP_MIN_DISTANCE = 6.0;
+	private static final double ZIP_ARRIVE_DISTANCE = 3.0;
+	private static final double ZIP_MAX_SPEED = 1.9;
+	private static final int ZIP_MAX_TICKS = 90;
+	private Vec zipTarget = null;
+	// ---- Ayuda para no rozar el suelo ----
+	private static final double GROUND_ASSIST_DIST = 2.4;
+	private static final double GROUND_ASSIST_REEL = 0.22;
 	/** Ticks que dura una acrobacia y cuál se está haciendo. */
 	private static final int TRICK_TICKS = 14;
 	private int trickTicks = 0;
@@ -138,6 +149,12 @@ public class WebSwingClient implements ClientModInitializer {
 				InputConstants.KEY_V,
 				category));
 
+		zipKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.webswing.zip",
+				InputConstants.Type.KEYSYM,
+				InputConstants.KEY_X,
+				category));
+
 		calibrateKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.webswing.calibrate",
 				InputConstants.Type.KEYSYM,
@@ -196,6 +213,14 @@ public class WebSwingClient implements ClientModInitializer {
 			}
 		}
 
+		// Zip: tirarte rápido con las dos manos hacia el bloque al que mirás.
+		while (zipKey.consumeClick()) {
+			if (mode != Mode.ZIP && cooldown == 0 && !player.isInWater() && !player.isInLava()
+					&& !player.isPassenger() && !player.isSpectator()) {
+				tryZip(client, player);
+			}
+		}
+
 		tickCounter++;
 		if (cooldown > 0) {
 			cooldown--;
@@ -221,10 +246,11 @@ public class WebSwingClient implements ClientModInitializer {
 			}
 			case SWING -> tickSwing(client, player, wantsSwing, blocked, jumpPressed);
 			case CARRY -> tickCarry(client, player, wantsSwing, blocked);
+			case ZIP -> tickZip(client, player, blocked);
 		}
 
 		// La telaraña solo se dibuja mientras estás colgado.
-		if (mode != Mode.SWING) {
+		if (mode != Mode.SWING && mode != Mode.ZIP) {
 			WebRopeRenderer.hide();
 		}
 
@@ -247,7 +273,8 @@ public class WebSwingClient implements ClientModInitializer {
 		// Las poses fijas ya no se usan: el cuerpo se calcula en tiempo real (SwingProcedural).
 		SwingAnimator.set(player, SwingAnimator.Pose.NONE, 0);
 		SwingProcedural.Kind procKind = mode == Mode.SWING ? SwingProcedural.Kind.SWING
-				: (mode == Mode.CARRY ? SwingProcedural.Kind.CARRY : SwingProcedural.Kind.NONE);
+				: (mode == Mode.CARRY ? SwingProcedural.Kind.CARRY
+						: (mode == Mode.ZIP ? SwingProcedural.Kind.ZIP : SwingProcedural.Kind.NONE));
 		Vec feetPos = toVec(player.position());
 		SwingProcedural.tick(procKind, feetPos, player.yBodyRot, toVec(player.getDeltaMovement()),
 				mode == Mode.SWING ? physics.anchor() : feetPos, webOnRight, ticksInMode, launchTicks);
@@ -384,6 +411,14 @@ public class WebSwingClient implements ClientModInitializer {
 		}
 		trueVelocity = steer(client, player, trueVelocity);
 
+		// Ayuda para no rozar el suelo: si vas bajando y el suelo está cerca, la telaraña se acorta sola.
+		if (!player.onGround() && trueVelocity.y() < 0.05) {
+			double clearance = groundClearance(player);
+			if (clearance < GROUND_ASSIST_DIST) {
+				physics.reel(-GROUND_ASSIST_REEL * (GROUND_ASSIST_DIST - clearance));
+			}
+		}
+
 		Vec out = physics.swingStep(bodyPosition(player), trueVelocity);
 
 		player.setDeltaMovement(out.x(), out.y(), out.z());
@@ -391,6 +426,63 @@ public class WebSwingClient implements ClientModInitializer {
 		ClientPlayNetworking.send(new SwingStatePayload(true));
 
 		WebRopeRenderer.show(physics.anchor(), webOnRight, ticksInMode >= THROW_TICKS);
+	}
+
+	private void tryZip(Minecraft client, LocalPlayer player) {
+		Vec3 eye = player.getEyePosition();
+		Vec3 end = eye.add(player.getLookAngle().scale(ZIP_RANGE));
+		BlockHitResult hit = client.level.clip(new ClipContext(
+				eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceTo(eye) < ZIP_MIN_DISTANCE) {
+			return;
+		}
+		zipTarget = toVec(hit.getLocation());
+		mode = Mode.ZIP;
+		ticksInMode = 0;
+		launchTicks = 0;
+		SwingProcedural.cancelTrick();
+	}
+
+	private void tickZip(Minecraft client, LocalPlayer player, boolean blocked) {
+		ticksInMode++;
+		Vec pos = toVec(player.position()).add(new Vec(0, 0.9, 0));
+		Vec toTarget = zipTarget.sub(pos);
+		double dist = toTarget.length();
+		if (blocked || dist < ZIP_ARRIVE_DISTANCE || ticksInMode > ZIP_MAX_TICKS
+				|| (ticksInMode > 4 && player.horizontalCollision)) {
+			endZip(player);
+			return;
+		}
+		Vec dir = toTarget.scale(1.0 / dist);
+		double speed = Math.min(ZIP_MAX_SPEED, 0.6 + 0.2 * ticksInMode);
+		player.setDeltaMovement(dir.x() * speed, dir.y() * speed, dir.z() * speed);
+		player.resetFallDistance();
+		ClientPlayNetworking.send(new SwingStatePayload(true));
+		WebRopeRenderer.showZip(zipTarget);
+	}
+
+	/** Al llegar, seguís con la inercia hacia arriba y, si hay espacio, hacés una acrobacia. */
+	private void endZip(LocalPlayer player) {
+		Vec3 v = player.getDeltaMovement();
+		player.setDeltaMovement(v.x * 0.85, Math.max(v.y, 0) * 0.85 + 0.35, v.z * 0.85);
+		mode = Mode.CARRY;
+		ticksInMode = 0;
+		cooldown = 6;
+		launchTicks = 0;
+		if (RANDOM.nextDouble() < 0.7 && clearBelow(player)) {
+			SwingProcedural.startTrick(pickTrick(player, toVec(player.getDeltaMovement())));
+		}
+	}
+
+	/** Distancia hasta el suelo debajo tuyo (hasta 6 bloques); 99 si no hay. */
+	private static double groundClearance(LocalPlayer player) {
+		Vec3 from = player.position();
+		BlockHitResult down = Minecraft.getInstance().level.clip(new ClipContext(
+				from, from.add(0, -6, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+		if (down.getType() != HitResult.Type.BLOCK) {
+			return 99;
+		}
+		return from.y - down.getLocation().y;
 	}
 
 	private static final java.util.Random RANDOM = new java.util.Random();
@@ -596,7 +688,7 @@ public class WebSwingClient implements ClientModInitializer {
 	 * solo en primera persona y solo mientras te balanceás; al terminar se restaura el valor original.
 	 */
 	private void updateHandHidden(LocalPlayer player) {
-		boolean want = mode == Mode.SWING && FirstPersonArms.isFirstPerson();
+		boolean want = (mode == Mode.SWING || mode == Mode.ZIP) && FirstPersonArms.isFirstPerson();
 		if (want && !handHidden) {
 			wasInvisible = player.isInvisible();
 			player.setInvisible(true);

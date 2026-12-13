@@ -19,7 +19,7 @@ import net.minecraft.world.entity.Entity;
  */
 public final class SwingProcedural {
 
-	public enum Kind { NONE, SWING, CARRY }
+	public enum Kind { NONE, SWING, CARRY, ZIP }
 
 	public enum Trick {
 		FRONT_FLIP(360, 0, 0, 0.70, true),
@@ -193,6 +193,22 @@ public final class SwingProcedural {
 			target[RLZ] = lateralTrail;
 			target[LLZ] = lateralTrail;
 			target[HX] = (float) -(12 + 22 * sf);
+		} else if (newKind == Kind.ZIP) {
+			gripped = false;
+			// Zip: cabeza primero hacia donde vas, las dos manos estiradas hacia adelante.
+			double lean = clamp(90 - Math.toDegrees(Math.atan2(velocity.y(), Math.max(0.02, h))), 15, 150);
+			target[BX] = (float) lean;
+			target[BY] = 0;
+			target[BZ] = (float) clamp(-vr * 30, -20, 20);
+			target[RAX] = -172f;
+			target[LAX] = -172f;
+			target[RAZ] = 10f;
+			target[LAZ] = -10f;
+			target[RLX] = 26f;
+			target[LLX] = 34f;
+			target[RLZ] = 3f;
+			target[LLZ] = -3f;
+			target[HX] = (float) -clamp(lean * 0.6, 0, 80);
 		} else {
 			gripped = false;
 			// Vuelo: el cuerpo se alinea con la dirección en que te movés (cabeza primero).
@@ -228,6 +244,10 @@ public final class SwingProcedural {
 		trickStartNanos = System.nanoTime();
 		trickProgress = 0;
 		trick = t;
+	}
+
+	public static void cancelTrick() {
+		trick = null;
 	}
 
 	public static boolean isTricking() {
@@ -349,6 +369,15 @@ public final class SwingProcedural {
 		double u = 22 * px + len * upVec * Math.cos(az);
 		double f = len * fwdVec;
 		return new Vec(r, u, f);
+	}
+
+	/** Posición de una mano concreta (sin promediar), para el zip con las dos manos. */
+	public static Vec handWorldSingle(Vec feet, double bodyYawDeg, boolean rightHand) {
+		boolean was = gripped;
+		gripped = false;
+		Vec v = handWorld(feet, bodyYawDeg, rightHand);
+		gripped = was;
+		return v;
 	}
 
 	public static boolean isGripped() {
